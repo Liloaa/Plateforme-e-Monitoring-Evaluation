@@ -1,0 +1,140 @@
+"""Activités, tâches et saisies soumises à validation.
+Remplace les feuilles Suivi_Activités et Suivi_Tâches."""
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Sum
+from simple_history.models import HistoricalRecords
+
+from referentiels.choix import Delai, EtatSaisie, StatutActivite
+from referentiels.models import (
+    ElementCout, Entite, EtapeReference, Intervention, Programme, Responsable, TypeActivite,
+)
+
+MONTANT = dict(max_digits=14, decimal_places=2)
+VALEUR = dict(max_digits=12, decimal_places=2)
+
+
+class Activite(models.Model):
+    programme = models.ForeignKey(Programme, on_delete=models.PROTECT, related_name="activites")
+    # Identifiants métier repris des fichiers (A et B de Suivi_Activités).
+    code_tom2pro = models.CharField(max_length=4)
+    code_activite = models.PositiveIntegerField()
+    intitule = models.TextField()
+    # Classement (D à K).
+    intervention = models.ForeignKey(Intervention, on_delete=models.PROTECT, related_name="activites")
+    element_cout = models.ForeignKey(ElementCout, on_delete=models.PROTECT, related_name="activites")
+    type = models.ForeignKey(TypeActivite, on_delete=models.PROTECT, related_name="activites")
+    responsable_pr = models.ForeignKey(Responsable, on_delete=models.PROTECT, related_name="activites")
+    entite_agmo = models.ForeignKey(Entite, on_delete=models.PROTECT, related_name="activites_agmo")
+    entite_sr = models.ForeignKey(
+        Entite, null=True, blank=True, on_delete=models.PROTECT, related_name="activites_sr"
+    )
+    # Financier (L, M, P). La réalisation cumulée est stockée ici à la reprise ;
+    # elle sera ensuite alimentée par l'application budget (GC7).
+    budget_pluriannuel = models.DecimalField(**MONTANT, default=Decimal("0"))
+    realisation_cumulee = models.DecimalField(**MONTANT, default=Decimal("0"))
+    forecast_reste = models.DecimalField(
+        **MONTANT, null=True, blank=True,
+        help_text="Reste à dépenser prévu (colonne P). Vide = budget restant.",
+    )
+    # Indicateur (Q à W).
+    indicateur_processus = models.TextField(blank=True)
+    cible_initiale = models.DecimalField(**VALEUR, null=True, blank=True)
+    cible = models.DecimalField(**VALEUR, null=True, blank=True)
+    resultat_realise = models.DecimalField(**VALEUR, null=True, blank=True)  # vide ≠ 0 (UC10 A4)
+    details = models.TextField(blank=True)
+    cause_ecarts = models.TextField(blank=True)
+    mesure_attenuation = models.TextField(blank=True)
+    # Valeurs calculées par ActiviteService et stockées (colonne X + indicateur de délai).
+    statut = models.CharField(max_length=20, choices=StatutActivite.choices, default=StatutActivite.NON_DEMARREE)
+    delai = models.CharField(max_length=20, choices=Delai.choices, default=Delai.DANS_LE_TEMPS)
+    archivee = models.BooleanField(default=False)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["code_activite"]
+        constraints = [
+            models.UniqueConstraint(fields=["programme", "code_tom2pro"], name="activite_code_unique"),
+        ]
+
+    def __str__(self):
+        return f"{self.code_tom2pro} — {self.intitule[:60]}"
+
+    @property
+    def module(self):
+        return self.intervention.module
+
+    @property
+    def groupe_cout(self):
+        return self.element_cout.groupe
+
+    # Attributs dérivés (« / » du diagramme de classes) — formules d'Excel.
+    def taux_absorption(self):
+        """Colonne N : M / L. None si le budget est nul."""
+        if not self.budget_pluriannuel:
+            return None
+        return self.realisation_cumulee / self.budget_pluriannuel
+
+    def budget_restant(self):
+        """Colonne O : L − M (peut être négatif, jamais ramené à 0)."""
+        return self.budget_pluriannuel - self.realisation_cumulee
+
+    def taux_physique(self):
+        """Colonne T : S / R. None si la cible est nulle ou si le résultat n'est pas renseigné."""
+        if self.resultat_realise is None or not self.cible:
+            return None
+        return self.resultat_realise / self.cible
+
+    def forecast_effectif(self):
+        """Colonne P : vaut O par défaut, sauf si une valeur a été saisie."""
+        return self.budget_restant() if self.forecast_reste is None else self.forecast_reste
+
+    def realisation_previsionnelle(self):
+        """Feuille Forecast Cloture : M + P."""
+        return self.realisation_cumulee + self.forecast_effectif()
+
+
+class Tache(models.Model):
+    activite = models.ForeignKey(Activite, on_delete=models.CASCADE, related_name="taches")
+    etape = models.ForeignKey(EtapeReference, on_delete=models.PROTECT, related_name="taches")
+    date_prevue = models.DateField(null=True, blank=True)
+    date_realisation = models.DateField(null=True, blank=True)
+    observation = models.TextField(blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["activite", "etape__ordre"]
+        constraints = [models.UniqueConstraint(fields=["activite", "etape"], name="tache_unique")]
+
+    @property
+    def code(self):
+        return f"{self.activite.code_tom2pro}-{self.etape.code}"
+
+    def retard_jours(self, aujourd_hui=None):
+        from datetime import date
+        if not self.date_prevue:
+            return None
+        fin = self.date_realisation or aujourd_hui or date.today()
+        return (fin - self.date_prevue).days
+
+    def __str__(self):
+        return f"{self.code} {self.etape.libelle}"
+
+
+class Saisie(models.Model):
+    """Modification soumise par un AgMo, en attente de validation (UC12)."""
+    activite = models.ForeignKey(Activite, on_delete=models.CASCADE, related_name="saisies")
+    tache = models.ForeignKey(Tache, null=True, blank=True, on_delete=models.CASCADE, related_name="saisies")
+    champ = models.CharField(max_length=50)
+    ancienne_valeur = models.TextField(blank=True)
+    nouvelle_valeur = models.TextField(blank=True)
+    etat = models.CharField(max_length=20, choices=EtatSaisie.choices, default=EtatSaisie.SOUMISE)
+    auteur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="saisies")
+    valideur = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="saisies_validees"
+    )
+    date_soumission = models.DateTimeField(auto_now_add=True)
+    date_decision = models.DateTimeField(null=True, blank=True)
+    commentaire_valideur = models.TextField(blank=True)

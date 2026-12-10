@@ -1,0 +1,2 @@
+Déposez ici Plan-Suivi-SRPS-CS7.xlsx pour lancer le test de recette.
+Ces fichiers ne sont pas versionnés (voir .gitignore).
