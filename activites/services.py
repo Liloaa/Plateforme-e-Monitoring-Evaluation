@@ -73,7 +73,9 @@ def generer_taches(activite):
         Tache(activite=activite, etape=e)
         for e in activite.type.etapes.all() if e.id not in existantes
     ]
-    Tache.objects.bulk_create(nouvelles)
+    # Avec historique : la création de chaque tâche figure dans le journal des modifications.
+    from simple_history.utils import bulk_create_with_history
+    bulk_create_with_history(nouvelles, Tache)
     return nouvelles
 
 
@@ -88,9 +90,13 @@ def justification_obligatoire(activite):
 
 # --- Périmètre (colonne K pour l'AgMo, colonne I pour le Responsable UCP) -------
 
+def est_admin(user):
+    return user.is_superuser or user.est_admin_eme
+
+
 def activites_visibles(user):
     qs = Activite.objects.filter(archivee=False)
-    if user.est_admin_eme:
+    if est_admin(user):
         return qs
     filtre = Activite.objects.none()
     if user.est_agmo and user.entite_id:
@@ -105,42 +111,453 @@ def peut_saisir(user, activite):
 
 
 def peut_valider(user, activite):
-    return user.est_admin_eme or (
+    return est_admin(user) or (
         user.est_responsable_ucp and user.responsable_id == activite.responsable_pr_id
     )
 
 
-# --- UC09 : saisir la réalisation d'une tâche ----------------------------------
+# --- Contrôles des dates (RG1, RG23) --------------------------------------------
 
 def controler_date_realisation(activite, d, aujourd_hui=None):
-    """RG1."""
+    """RG1 : entre le début du programme et aujourd'hui."""
     aujourd_hui = aujourd_hui or date.today()
     if d is None:
         return
     if d < activite.programme.date_debut:
-        raise ValidationError("La date est antérieure au début du programme.")
+        raise ValidationError("La date de réalisation est antérieure au début du programme.")
     if d > aujourd_hui:
         raise ValidationError("La date de réalisation ne peut pas être dans le futur.")
 
 
+def controler_date_prevue(activite, d):
+    """RG23 : comprise dans la période du programme."""
+    if d is None:
+        return
+    p = activite.programme
+    if not (p.date_debut <= d <= p.date_fin):
+        raise ValidationError(
+            f"La date prévue doit être comprise entre le {p.date_debut:%d/%m/%Y} et le {p.date_fin:%d/%m/%Y}."
+        )
+
+
+def _texte(v):
+    return "" if v is None else str(v)
+
+
+def _creer_saisie(user, activite, champ, ancienne, nouvelle, tache=None):
+    """Trace une modification. Pour un AgMo, la saisie est « Soumise » ; s'il modifie
+    à nouveau le même champ avant la décision (ou après un renvoi), la même saisie est
+    mise à jour (diagramme d'états : Soumise -> Soumise, Renvoyée -> Soumise) et garde
+    la valeur officielle d'origine comme ancienne valeur."""
+    directe = peut_valider(user, activite)
+    en_cours = Saisie.objects.filter(
+        activite=activite, tache=tache, champ=champ, etat__in=[EtatSaisie.SOUMISE, EtatSaisie.RENVOYEE]
+    ).order_by("-date_soumission").first()
+    if directe:
+        if en_cours:
+            # Le valideur écrit lui-même : la proposition en attente est close.
+            en_cours.etat = EtatSaisie.RENVOYEE
+            en_cours.valideur = user
+            en_cours.date_decision = timezone.now()
+            en_cours.commentaire_valideur = "Remplacée par une saisie du Responsable UCP."
+            en_cours.save()
+        return Saisie.objects.create(
+            activite=activite, tache=tache, champ=champ, ancienne_valeur=_texte(ancienne),
+            nouvelle_valeur=_texte(nouvelle), auteur=user, etat=EtatSaisie.VALIDEE,
+            valideur=user, date_decision=timezone.now(),
+        )
+    if en_cours:
+        if en_cours.etat == EtatSaisie.RENVOYEE:
+            en_cours.ancienne_valeur = _texte(ancienne)
+        en_cours.nouvelle_valeur = _texte(nouvelle)
+        en_cours.etat = EtatSaisie.SOUMISE
+        en_cours.auteur = user
+        en_cours.valideur = None
+        en_cours.date_decision = None
+        en_cours.date_soumission = timezone.now()
+        en_cours.save()
+        return en_cours
+    return Saisie.objects.create(
+        activite=activite, tache=tache, champ=champ, ancienne_valeur=_texte(ancienne),
+        nouvelle_valeur=_texte(nouvelle), auteur=user, etat=EtatSaisie.SOUMISE,
+    )
+
+
+# --- UC08 et UC09 : planifier et saisir la réalisation des tâches -------------------
+
+def simuler_statut(activite, dates_realisation):
+    """Statut qu'aurait l'activité avec ces dates de réalisation {tache_id: date} (UC09 A4)."""
+    taches = list(activite.taches.select_related("etape"))
+    datees = []
+    for t in taches:
+        d = dates_realisation.get(t.id, t.date_realisation)
+        if d:
+            datees.append((d, t.etape.ordre, t.etape.statut_associe))
+    if not datees:
+        return StatutActivite.NON_DEMARREE
+    return max(datees)[2]
+
+
+CHAMPS_TACHE = ("date_prevue", "date_realisation", "observation")
+
+
 @transaction.atomic
-def enregistrer_realisation(user, tache, nouvelle_date, observation="", aujourd_hui=None):
-    activite = tache.activite
+def enregistrer_taches(user, activite, changements, aujourd_hui=None):
+    """changements : liste de (tache, {champ: nouvelle valeur}).
+    Contrôle tout, puis enregistre tout (ou rien), crée les saisies et recalcule le statut."""
     if not peut_saisir(user, activite):
         raise PermissionDenied("Activité hors de votre périmètre.")
-    controler_date_realisation(activite, nouvelle_date, aujourd_hui)
-    validee_directement = peut_valider(user, activite)
-    Saisie.objects.create(
-        activite=activite, tache=tache, champ="date_realisation",
-        ancienne_valeur=str(tache.date_realisation or ""), nouvelle_valeur=str(nouvelle_date or ""),
-        auteur=user,
-        etat=EtatSaisie.VALIDEE if validee_directement else EtatSaisie.SOUMISE,
-        valideur=user if validee_directement else None,
-        date_decision=timezone.now() if validee_directement else None,
-    )
-    tache.date_realisation = nouvelle_date
-    if observation:
-        tache.observation = observation
-    tache.save()
+    erreurs = {}
+    for tache, valeurs in changements:
+        try:
+            if "date_prevue" in valeurs:
+                controler_date_prevue(activite, valeurs["date_prevue"])
+            if "date_realisation" in valeurs:
+                controler_date_realisation(activite, valeurs["date_realisation"], aujourd_hui)
+                if tache.etape.statut_associe == StatutActivite.ABANDONNEE and valeurs["date_realisation"] \
+                        and not (valeurs.get("observation") or tache.observation):
+                    raise ValidationError("Une observation est obligatoire pour l'étape « Abandonnée ».")
+        except ValidationError as e:
+            erreurs[tache.etape.code] = e.messages
+    if erreurs:
+        raise ValidationError(erreurs)
+    for tache, valeurs in changements:
+        for champ, nouvelle in valeurs.items():
+            _creer_saisie(user, activite, champ, getattr(tache, champ), nouvelle, tache=tache)
+            setattr(tache, champ, nouvelle)
+        tache.save()
     ancien, nouveau = recalculer(activite, aujourd_hui)
     return {"ancien_statut": ancien, "nouveau_statut": nouveau, "recul": statut_recule(ancien, nouveau)}
+
+
+def enregistrer_realisation(user, tache, nouvelle_date, observation="", aujourd_hui=None):
+    valeurs = {"date_realisation": nouvelle_date}
+    if observation:
+        valeurs["observation"] = observation
+    return enregistrer_taches(user, tache.activite, [(tache, valeurs)], aujourd_hui)
+
+
+# --- UC10 et UC11 : renseigner les indicateurs et justifier les écarts --------------
+
+CHAMPS_INDICATEUR = ("resultat_realise", "details", "cause_ecarts", "mesure_attenuation")
+
+
+def taux_physique_pour(cible, resultat):
+    if resultat is None or not cible:
+        return None
+    return resultat / cible
+
+
+def justification_requise_pour(activite, cible, resultat):
+    seuil = Decimal(Parametre.lire(activite.programme, Parametre.SEUIL_ECARTS)) / 100
+    taux = taux_physique_pour(cible, resultat)
+    absorption = activite.taux_absorption()
+    return (taux is not None and taux < seuil) or (absorption is not None and absorption > 1)
+
+
+def cible_en_attente(activite):
+    """Cible révisée par un AgMo, pas encore validée (UC10 A2)."""
+    return activite.saisies.filter(champ="cible", etat=EtatSaisie.SOUMISE).order_by("-date_soumission").first()
+
+
+@transaction.atomic
+def enregistrer_indicateur(user, activite, donnees, motif_cible=""):
+    """donnees : resultat_realise, details, cause_ecarts, mesure_attenuation, cible."""
+    if not peut_saisir(user, activite):
+        raise PermissionDenied("Activité hors de votre périmètre.")
+    for champ in ("resultat_realise", "cible"):
+        v = donnees.get(champ)
+        if v is not None and v < 0:
+            raise ValidationError({champ: ["La valeur doit être positive ou nulle."]})  # RG4
+
+    nouvelle_cible = donnees.get("cible")
+    cible_change = nouvelle_cible is not None and nouvelle_cible != activite.cible
+    directe = peut_valider(user, activite)
+    if cible_change and not motif_cible.strip():
+        raise ValidationError({"motif_cible": ["Indiquez le motif de la modification de la cible."]})
+
+    # La cible utilisée pour le contrôle est la cible officielle, sauf si le valideur la change.
+    cible_controle = nouvelle_cible if (cible_change and directe) else activite.cible
+    if justification_requise_pour(activite, cible_controle, donnees.get("resultat_realise")):
+        manquants = {c: ["Obligatoire : le taux est sous le seuil ou le budget est dépassé."]
+                     for c in ("cause_ecarts", "mesure_attenuation") if not (donnees.get(c) or "").strip()}
+        if manquants:
+            raise ValidationError(manquants)  # RG6, UC10 E2
+
+    for champ in CHAMPS_INDICATEUR:
+        nouvelle = donnees.get(champ)
+        if champ != "resultat_realise":
+            nouvelle = (nouvelle or "").strip()
+        if nouvelle != getattr(activite, champ):
+            _creer_saisie(user, activite, champ, getattr(activite, champ), nouvelle)
+            setattr(activite, champ, nouvelle)
+
+    if cible_change:
+        saisie = _creer_saisie(user, activite, "cible", activite.cible, nouvelle_cible)
+        saisie.commentaire_auteur = motif_cible.strip()
+        saisie.save(update_fields=["commentaire_auteur"])
+        if directe:
+            if activite.cible_initiale is None:
+                activite.cible_initiale = activite.cible
+            activite.cible = nouvelle_cible
+    activite.save()
+    return {"cible_en_attente": cible_change and not directe}
+
+
+# --- Suivi financier : colonnes M (réalisation cumulée) et P (forecast) -----------------
+
+@transaction.atomic
+def enregistrer_financier(user, activite, donnees, aujourd_hui=None):
+    """donnees : realisation_cumulee, forecast_reste (None = budget restant).
+
+    La réalisation cumulée vient de la comptabilité (GC7) : seuls le Responsable UCP de
+    l'activité et l'administrateur la modifient. Le forecast est une prévision de
+    l'AgMo : il la saisit et le Responsable UCP la valide (même circuit que les tâches).
+    """
+    if not peut_saisir(user, activite):
+        raise PermissionDenied("Activité hors de votre périmètre.")
+    directe = peut_valider(user, activite)
+    erreurs = {}
+    for champ in ("realisation_cumulee", "forecast_reste"):
+        v = donnees.get(champ)
+        if v is not None and v < 0:
+            erreurs[champ] = ["Le montant doit être positif ou nul."]  # RG4
+    nouvelle_real = donnees.get("realisation_cumulee")
+    if nouvelle_real is None:
+        nouvelle_real = activite.realisation_cumulee
+    if nouvelle_real != activite.realisation_cumulee and not directe:
+        erreurs["realisation_cumulee"] = [
+            "La réalisation cumulée est saisie par le Responsable UCP (données comptables)."]
+    if erreurs:
+        raise ValidationError(erreurs)
+
+    nouveau_forecast = donnees.get("forecast_reste")
+    changes = []
+    if nouvelle_real != activite.realisation_cumulee:
+        _creer_saisie(user, activite, "realisation_cumulee", activite.realisation_cumulee, nouvelle_real)
+        activite.realisation_cumulee = nouvelle_real
+        changes.append("realisation_cumulee")
+    if nouveau_forecast != activite.forecast_reste:
+        _creer_saisie(user, activite, "forecast_reste", activite.forecast_reste, nouveau_forecast)
+        activite.forecast_reste = nouveau_forecast
+        changes.append("forecast_reste")
+    if changes:
+        activite.save(update_fields=changes)
+    return changes
+
+
+# --- UC03 : gérer les activités (administrateur) ------------------------------------
+
+def taches_renseignees(activite):
+    return activite.taches.exclude(date_prevue=None, date_realisation=None).exists()
+
+
+def peut_supprimer(activite):
+    """Suppression réservée à une activité créée par erreur : aucune date, aucune saisie,
+    aucune dépense. Sinon on archive pour garder l'historique."""
+    return (not taches_renseignees(activite) and not activite.saisies.exists()
+            and not activite.realisation_cumulee)
+
+
+@transaction.atomic
+def creer_activite(user, activite, aujourd_hui=None):
+    if not est_admin(user):
+        raise PermissionDenied("Réservé à l'administrateur.")
+    activite.cible_initiale = activite.cible
+    activite.save()
+    generer_taches(activite)
+    recalculer(activite, aujourd_hui)
+    return activite
+
+
+@transaction.atomic
+def modifier_activite(user, activite, ancien_type_id, aujourd_hui=None):
+    """Enregistre la fiche modifiée. Le type ne change que si aucune tâche n'a de date :
+    les étapes sont alors remplacées par celles du nouveau type."""
+    if not est_admin(user):
+        raise PermissionDenied("Réservé à l'administrateur.")
+    if activite.type_id != ancien_type_id:
+        if taches_renseignees(activite):
+            raise ValidationError({"type": [
+                "Impossible de changer le type : des tâches ont déjà des dates. Videz-les d'abord."]})
+        activite.taches.all().delete()
+        activite.save()
+        generer_taches(activite)
+    else:
+        activite.save()
+    recalculer(activite, aujourd_hui)
+    return activite
+
+
+def archiver(user, activite, archivee=True):
+    if not est_admin(user):
+        raise PermissionDenied("Réservé à l'administrateur.")
+    activite.archivee = archivee
+    activite.save(update_fields=["archivee"])
+
+
+def supprimer(user, activite):
+    if not est_admin(user):
+        raise PermissionDenied("Réservé à l'administrateur.")
+    if not peut_supprimer(activite):
+        raise ValidationError("Cette activité a déjà un historique : archivez-la au lieu de la supprimer.")
+    activite.delete()
+
+
+# --- Explication des statuts à l'écran ------------------------------------------------
+
+DEFINITIONS_STATUT = {
+    StatutActivite.NON_DEMARREE: "Aucune étape n'a encore de date de réalisation.",
+    StatutActivite.INITIEE: "La requête est en préparation ou en validation (MSanP, passation de marché démarrée).",
+    StatutActivite.DEMARREE: "Les préalables sont faits (passation terminée ou requête validée par l'UCP) ; l'exécution n'a pas commencé.",
+    StatutActivite.EN_COURS: "L'exécution est lancée (requête validée par l'UCP, activité démarrée, marché en cours).",
+    StatutActivite.TERMINEE: "L'activité est réalisée (activité terminée, livraison, pièces justificatives, facture).",
+    StatutActivite.ABANDONNEE: "L'étape « Abandonnée » a une date : l'activité est arrêtée.",
+}
+DEFINITIONS_DELAI = {
+    Delai.DANS_LE_TEMPS: "Aucune tâche n'a dépassé sa date prévue sans être réalisée.",
+    Delai.EN_RETARD: "Au moins une tâche a dépassé sa date prévue sans date de réalisation.",
+    Delai.SANS_OBJET: "Activité terminée ou abandonnée : le délai n'est plus suivi.",
+}
+
+
+def explication(activite, aujourd_hui=None):
+    """Étape qui détermine le statut (RG2) et tâches qui causent le retard (RG3).
+    Utilise les tâches préchargées (prefetch_related("taches__etape")) si elles le sont."""
+    aujourd_hui = aujourd_hui or date.today()
+    taches = list(activite.taches.all())
+    datees = [t for t in taches if t.date_realisation]
+    determinante = max(datees, key=lambda t: (t.date_realisation, t.etape.ordre)) if datees else None
+    en_retard = sorted(
+        (t for t in taches if t.date_prevue and not t.date_realisation and t.date_prevue < aujourd_hui),
+        key=lambda t: t.date_prevue,
+    )
+    # Étapes sautées : sans date alors qu'une étape plus avancée en a une.
+    sautees = [t for t in taches if determinante and not t.date_realisation
+               and t.etape.ordre < determinante.etape.ordre
+               and t.etape.statut_associe != StatutActivite.ABANDONNEE]
+    return {
+        "determinante": determinante,
+        "en_retard": [(t, (aujourd_hui - t.date_prevue).days) for t in en_retard],
+        "sautees": sautees,
+        "definition_statut": DEFINITIONS_STATUT.get(activite.statut, ""),
+        "definition_delai": DEFINITIONS_DELAI.get(activite.delai, ""),
+    }
+
+
+# --- UC12 : valider ou renvoyer les saisies --------------------------------------------
+
+LIBELLES_CHAMPS = {
+    "date_prevue": "Date prévue", "date_realisation": "Date de réalisation", "observation": "Observation",
+    "resultat_realise": "Résultat réalisé", "cible": "Cible (valeur prévisionnelle)",
+    "details": "Détails (nombre, dates, lieu)", "cause_ecarts": "Cause des écarts",
+    "mesure_attenuation": "Mesure d'atténuation",
+    "realisation_cumulee": "Réalisation cumulée (USD)", "forecast_reste": "Forecast — reste à dépenser (USD)",
+}
+CHAMPS_DATE = {"date_prevue", "date_realisation"}
+CHAMPS_NOMBRE = {"resultat_realise", "cible", "realisation_cumulee", "forecast_reste"}
+
+
+def _convertir(champ, texte):
+    """Retrouve la valeur typée à partir du texte enregistré dans la saisie."""
+    if texte == "":
+        return None if (champ in CHAMPS_DATE or champ in CHAMPS_NOMBRE) else ""
+    if champ in CHAMPS_DATE:
+        return date.fromisoformat(texte)
+    if champ in CHAMPS_NOMBRE:
+        return Decimal(texte)
+    return texte
+
+
+def saisies_a_valider(user):
+    qs = Saisie.objects.filter(etat=EtatSaisie.SOUMISE).select_related(
+        "activite", "tache__etape", "auteur", "activite__entite_agmo"
+    ).order_by("activite__code_activite", "tache__etape__ordre", "date_soumission")
+    if est_admin(user):
+        return qs
+    if user.est_responsable_ucp and user.responsable_id:
+        return qs.filter(activite__responsable_pr_id=user.responsable_id)
+    return qs.none()
+
+
+def _verifier_decision(user, saisie):
+    if not peut_valider(user, saisie.activite):
+        raise PermissionDenied("Cette saisie n'est pas dans votre périmètre de validation.")
+    if saisie.etat != EtatSaisie.SOUMISE:
+        raise ValidationError("Cette saisie a déjà été traitée ou modifiée entre-temps (UC12 E1).")
+
+
+@transaction.atomic
+def valider(user, saisie):
+    saisie = Saisie.objects.select_for_update().get(pk=saisie.pk)
+    _verifier_decision(user, saisie)
+    activite = saisie.activite
+    if saisie.champ == "cible":
+        # La nouvelle cible n'est appliquée qu'à la validation (UC10 A2).
+        if activite.cible_initiale is None:
+            activite.cible_initiale = activite.cible
+        activite.cible = _convertir("cible", saisie.nouvelle_valeur)
+        activite.save(update_fields=["cible", "cible_initiale"])
+    saisie.etat = EtatSaisie.VALIDEE
+    saisie.valideur = user
+    saisie.date_decision = timezone.now()
+    saisie.save()
+    return saisie
+
+
+@transaction.atomic
+def renvoyer(user, saisie, commentaire, aujourd_hui=None):
+    """Renvoie la saisie à l'AgMo et rétablit la valeur officielle précédente."""
+    if not (commentaire or "").strip():
+        raise ValidationError("Le commentaire est obligatoire pour renvoyer une saisie.")
+    saisie = Saisie.objects.select_for_update().get(pk=saisie.pk)
+    _verifier_decision(user, saisie)
+    activite = saisie.activite
+    if saisie.champ != "cible":
+        cible_obj = saisie.tache if saisie.tache_id else activite
+        actuelle = getattr(cible_obj, saisie.champ)
+        if actuelle == _convertir(saisie.champ, saisie.nouvelle_valeur) or _texte(actuelle) == saisie.nouvelle_valeur:
+            setattr(cible_obj, saisie.champ, _convertir(saisie.champ, saisie.ancienne_valeur))
+            cible_obj.save()
+        if saisie.tache_id:
+            recalculer(activite, aujourd_hui)
+    saisie.etat = EtatSaisie.RENVOYEE
+    saisie.valideur = user
+    saisie.date_decision = timezone.now()
+    saisie.commentaire_valideur = commentaire.strip()
+    saisie.save()
+    _informer_auteur(saisie)
+    return saisie
+
+
+def _informer_auteur(saisie):
+    from django.conf import settings
+    from django.core.mail import send_mail
+    if not saisie.auteur.email:
+        return
+    quoi = LIBELLES_CHAMPS.get(saisie.champ, saisie.champ)
+    if saisie.tache_id:
+        quoi += f" de l'étape {saisie.tache.etape.code}"
+    send_mail(
+        subject=f"e-M&E : saisie renvoyée sur {saisie.activite.code_tom2pro}",
+        message=(
+            f"Votre saisie « {quoi} » ({saisie.nouvelle_valeur or 'vide'}) sur l'activité "
+            f"{saisie.activite.code_tom2pro} a été renvoyée par {saisie.valideur}.\n\n"
+            f"Commentaire : {saisie.commentaire_valideur}\n\nMerci de la corriger dans e-M&E."
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[saisie.auteur.email],
+        fail_silently=True,
+    )
+
+
+def valider_lot(user, saisies):
+    """UC12 A2 : renvoie (nombre validé, erreurs)."""
+    ok, erreurs = 0, []
+    for s in saisies:
+        try:
+            valider(user, s)
+            ok += 1
+        except (PermissionDenied, ValidationError) as e:
+            erreurs.append(f"{s.activite.code_tom2pro} : {e}")
+    return ok, erreurs

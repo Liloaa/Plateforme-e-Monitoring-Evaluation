@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titre %}{{ c.titre }}{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'parametrage_liste' cle %}">← {{ c.titre }}</a></nav>
+<h1 class="h3 mb-3">{% if objet %}Modifier « {{ objet }} »{% else %}Ajouter un {{ c.singulier }}{% endif %}</h1>
+<div class="card" style="max-width: 44rem"><div class="card-body">
+<form method="post" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+  {% for f in form %}
+    <div class="mb-3 {% if f.widget_type == 'checkbox' %}form-check{% endif %}">
+      {% if f.widget_type == 'checkbox' %}{{ f }} <label class="form-check-label" for="{{ f.id_for_label }}">{{ f.label }}</label>
+      {% else %}{{ f.label_tag }}{{ f }}{% endif %}
+      {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+    </div>
+  {% endfor %}
+  {% if objet and objet.nb %}<p class="small text-muted">Utilisé par {{ objet.nb }} activité(s).</p>{% endif %}
+  <div class="d-flex gap-2 justify-content-end">
+    <a class="btn btn-outline-secondary" href="{% url 'parametrage_liste' cle %}">Annuler</a>
+    <button class="btn btn-primary">Enregistrer</button>
+  </div>
+</form>
+</div></div>
+{% endblock %}

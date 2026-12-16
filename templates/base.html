@@ -1,0 +1,143 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titre %}e-M&amp;E{% endblock %} · UCP</title>
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <style>
+    body { background: #f5f7fa; }
+    .navbar-brand { font-weight: 600; letter-spacing: .02em; }
+    .carte-chiffre .valeur { font-size: 1.6rem; font-weight: 600; }
+    .table td, .table th { vertical-align: middle; }
+    .intitule { max-width: 32rem; }
+    .badge { font-weight: 500; }
+    /* Code couleur officiel des taux (cahier des charges, ch. 8). Le jaune #FFC000 est trop clair pour un texte
+       sur fond blanc : les chiffres écrits en « jaune » prennent une teinte plus foncée du même jaune. */
+    /* Filtres à choix multiples (cases à cocher dans un menu déroulant, sans JavaScript). */
+    .filtre-multiple { position: relative; }
+    .filtre-multiple > summary { list-style: none; cursor: pointer; }
+    .filtre-multiple > summary::-webkit-details-marker { display: none; }
+    .filtre-multiple-liste { position: absolute; z-index: 1000; min-width: 100%; max-width: 28rem; max-height: 18rem; overflow: auto;
+      background: #fff; border: 1px solid #ced4da; border-radius: .375rem; padding: .5rem .75rem; box-shadow: 0 .5rem 1rem rgba(0,0,0,.12); }
+    .filtre-multiple-liste .form-check { display: block; margin-bottom: .25rem; }
+    .ajax-chargement { opacity: .55; transition: opacity .15s; pointer-events: none; }
+    .js-ajax .ajax-masque { display: none; }
+    :root { --taux-rouge: #FF0000; --taux-jaune: #FFC000; --taux-bleu: #0070C0; --taux-vert: #00B050; }
+    .text-bg-taux-rouge { background-color: var(--taux-rouge) !important; color: #fff !important; }
+    .text-bg-taux-jaune { background-color: var(--taux-jaune) !important; color: #191919 !important; }
+    .text-bg-taux-bleu  { background-color: var(--taux-bleu)  !important; color: #fff !important; }
+    .text-bg-taux-vert  { background-color: var(--taux-vert)  !important; color: #fff !important; }
+    .bg-taux-rouge { background-color: var(--taux-rouge) !important; } .bg-taux-jaune { background-color: var(--taux-jaune) !important; }
+    .bg-taux-bleu { background-color: var(--taux-bleu) !important; } .bg-taux-vert { background-color: var(--taux-vert) !important; }
+    .text-taux-rouge { color: #E00000 !important; } .text-taux-jaune { color: #B38600 !important; }
+    .text-taux-bleu { color: var(--taux-bleu) !important; } .text-taux-vert { color: #009A45 !important; }
+  </style>
+  <style>
+    /* Impression / PDF : seulement le contenu, sans menus, filtres ni boutons. */
+    @media print {
+      nav.navbar, .no-print, form, .btn, .alert-dismissible .btn-close, details > summary { display: none !important; }
+      details { display: block; } details > *:not(summary) { display: block; }
+      body { background: #fff !important; font-size: 11px; }
+      .container, .container-fluid { max-width: 100% !important; padding: 0 !important; }
+      .card { border-color: #ccc !important; box-shadow: none !important; }
+      .carte-chiffre, svg, canvas { break-inside: avoid; }
+      .h-100 { height: auto !important; }
+      a { color: inherit !important; text-decoration: none !important; }
+      .table-responsive { overflow: visible !important; max-height: none !important; }
+      .sticky-top { position: static !important; }
+      svg#carte { max-height: 95mm !important; }
+      /* Garder la disposition en colonnes de l'écran (la page A4 est plus étroite que les points de rupture). */
+      .col-lg-3, .col-xl-3 { flex: 0 0 auto !important; width: 25% !important; }
+      .col-lg-6, .col-xl-6 { flex: 0 0 auto !important; width: 50% !important; }
+      .col-xl-5 { flex: 0 0 auto !important; width: 41.66% !important; }
+      .col-xl-7 { flex: 0 0 auto !important; width: 58.33% !important; }
+      .col-xl-4 { flex: 0 0 auto !important; width: 33.33% !important; }
+      .col-xl-8 { flex: 0 0 auto !important; width: 66.66% !important; }
+      .print-only { display: block !important; }
+      @page { size: A4 landscape; margin: 12mm; }
+    }
+    .print-only { display: none; }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark" style="background:#1F3864">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="{% url 'accueil' %}">e-M&amp;E</a>
+    {% if user.is_authenticated and acces_complet %}
+    <div class="navbar-nav me-auto">
+      <a class="nav-link {% if request.resolver_match.url_name == 'mes_activites' %}active{% endif %}"
+         href="{% url 'mes_activites' %}">Mes activités</a>
+      <a class="nav-link {% if 'tableau_de_bord' in request.resolver_match.url_name %}active{% endif %}"
+         href="{% url 'tableau_de_bord' %}">Tableau de bord</a>
+      <a class="nav-link {% if request.resolver_match.url_name == 'tableau_taches' %}active{% endif %}"
+         href="{% url 'tableau_taches' %}">Tâches</a>
+      <a class="nav-link {% if 'budget' in request.resolver_match.url_name %}active{% endif %}"
+         href="{% url 'budget_tableau' %}">Budget GC7</a>
+      <a class="nav-link {% if request.resolver_match.url_name == 'rma' %}active{% endif %}"
+         href="{% url 'rma' %}">RMA</a>
+      <a class="nav-link {% if 'recommandation' in request.resolver_match.url_name %}active{% endif %}"
+         href="{% url 'recommandations' %}">Recommandations {% if nb_a_cloturer %}<span class="badge rounded-pill text-bg-warning" title="Clôtures proposées à décider">{{ nb_a_cloturer }}</span>{% endif %}</a>
+      {% if peut_voir_a_valider %}
+      <a class="nav-link {% if request.resolver_match.url_name == 'a_valider' %}active{% endif %}" href="{% url 'a_valider' %}">
+        À valider {% if nb_a_valider %}<span class="badge rounded-pill text-bg-warning">{{ nb_a_valider }}</span>{% endif %}</a>
+      {% endif %}
+      {% if user.is_superuser or user.est_admin_eme %}
+      <div class="nav-item dropdown">
+        {% with n=request.resolver_match.url_name %}<a class="nav-link dropdown-toggle {% if n == 'gestion_activites' or n == 'nouvelle_activite' or n == 'modifier_activite' or n == 'budget_import' or n == 'rma_importer' or n == 'taches' or n == 'tache' or n == 'alertes' or 'parametrage' in n or 'comptes' in n or n == 'journal_securite' or n == 'journal_modifications' %}active{% endif %}"
+           href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Administration {% if nb_demandes %}<span class="badge rounded-pill text-bg-warning">{{ nb_demandes }}</span>{% endif %}</a>{% endwith %}
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item" href="{% url 'comptes' %}">Comptes {% if nb_demandes %}<span class="badge rounded-pill text-bg-warning">{{ nb_demandes }}</span>{% endif %}</a></li>
+          <li><a class="dropdown-item" href="{% url 'journal_modifications' %}">Journal des modifications</a></li>
+          <li><a class="dropdown-item" href="{% url 'journal_securite' %}">Journal de sécurité</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{% url 'public' %}">Tableau de bord public (aperçu)</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{% url 'gestion_activites' %}">Gestion des activités</a></li>
+          <li><a class="dropdown-item" href="{% url 'parametrage' %}">Paramétrage</a></li>
+          <li><a class="dropdown-item" href="{% url 'budget_import' %}">Importer un fichier GC7</a></li>
+          <li><a class="dropdown-item" href="{% url 'rma_importer' %}">Importer les RMA</a></li>
+          <li><a class="dropdown-item" href="{% url 'alertes' %}">Alertes du lundi</a></li>
+          <li><a class="dropdown-item" href="{% url 'taches' %}">Tâches de fond</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{% url 'admin:index' %}">Interface technique Django</a></li>
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if user.is_authenticated %}
+    {% if not acces_complet %}<div class="me-auto"></div>{% endif %}
+    <span class="navbar-text text-white-50 me-3 small">
+      {% if acces_complet %}<a class="text-white-50" href="{% url 'mon_compte' %}" title="Mon compte">{{ user.get_full_name|default:user.username }}</a>{% else %}{{ user.get_full_name|default:user.username }}{% endif %}
+      {% if user.is_superuser or user.est_admin_eme %}· Administrateur{% endif %}
+      {% if user.est_agmo %}· AgMo {{ user.entite }}{% endif %}
+      {% if user.est_responsable_ucp %}· Responsable UCP {{ user.responsable }}{% endif %}
+    </span>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+      <button class="btn btn-sm btn-light">Déconnexion</button>
+    </form>
+    {% endif %}
+  </div>
+</nav>
+<main class="container-fluid py-4 px-4">
+  {% for m in messages %}
+    <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} alert-dismissible fade show">
+      {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  {% endfor %}
+  {% block contenu %}{% endblock %}
+</main>
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+<script>
+  /* Graphiques Chart.js : se redimensionner à la largeur de la page imprimée (et revenir ensuite). */
+  ["beforeprint", "afterprint"].forEach(ev => window.addEventListener(ev, () => {
+    if (window.Chart) Object.values(Chart.instances).forEach(c => c.resize());
+  }));
+  /* Listes à cocher des filtres : un clic ailleurs ou Échap les referme. */
+  document.addEventListener("click", e => document.querySelectorAll("details.filtre-multiple[open]").forEach(d => {
+    if (!d.contains(e.target)) d.open = false; }));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll("details.filtre-multiple[open]").forEach(d => d.open = false); });
+</script>
+</body>
+</html>

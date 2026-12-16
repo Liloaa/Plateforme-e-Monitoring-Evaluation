@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titre %}Tâches de fond{% endblock %}
+{% block contenu %}
+<h1 class="h3 mb-1">Tâches de fond</h1>
+<p class="text-muted small mb-3">Imports RMA et alertes du lundi, exécutés par <code>python manage.py executer_taches</code>.
+  {% if actif %}<span class="badge text-bg-success">Le traitement tourne</span>{% endif %}</p>
+{% include "imports/_executeur.html" %}
+{% include "imports/_liste_taches.html" %}
+{% endblock %}

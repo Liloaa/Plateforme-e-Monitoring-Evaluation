@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block titre %}Alertes du lundi{% endblock %}
+{% block contenu %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div><h1 class="h3 mb-0">Alertes du lundi</h1>
+    <p class="text-muted small mb-0">Chaque lundi à {{ heure }} h : un e-mail par échéance (tâche ou recommandation à réaliser dans les 30 jours ou en retard) à chaque personne concernée, puis un récapitulatif du reste (corrections, validations, sous-actions) — seulement s'il y a quelque chose. Aperçu de ce qui partirait aujourd'hui.</p></div>
+  <div class="d-flex gap-2">
+    <form method="post" action="{% url 'alertes_envoyer' %}">{% csrf_token %}<button class="btn btn-primary">Envoyer maintenant</button></form>
+    <form method="post" action="{% url 'alertes_envoyer' %}">{% csrf_token %}<input type="hidden" name="forcer" value="1">
+      <button class="btn btn-outline-secondary" onclick="return confirm('Renvoyer aussi aux personnes déjà prévenues cette semaine ?')">Renvoyer à tous</button></form>
+    <form method="post" action="{% url 'alertes_tester' %}">{% csrf_token %}<button class="btn btn-outline-success" title="Vérifie les réglages d'envoi des e-mails">E-mail de test à mon adresse</button></form>
+  </div>
+</div>
+{% include "imports/_executeur.html" %}
+<div class="row g-4">
+  <div class="col-xl-8">
+    <h2 class="h6">{{ echeances|length }} échéance{{ echeances|length|pluralize }} — {{ nb_mails }} e-mail{{ nb_mails|pluralize }}</h2>
+    <p class="small text-muted mb-2">Tâches : AgMo de l'activité, Responsable PR, Responsable SR (comptes de l'entité SR). Recommandations : Lead, responsables liés, AgMo des entités liées.</p>
+    {% if sans_destinataire %}<div class="alert alert-warning py-2 small">{{ sans_destinataire|length }} échéance{{ sans_destinataire|length|pluralize }} sans aucun destinataire (aucun compte actif avec e-mail pour l'entité ou le responsable) : vérifiez les comptes.</div>{% endif %}
+    {% if echeances %}
+    <div class="card mb-4"><div class="table-responsive" style="max-height: 420px"><table class="table table-sm small align-middle mb-0">
+      <thead class="table-light"><tr><th>Objet de l'e-mail</th><th>Destinataires</th></tr></thead>
+      <tbody>{% for e in echeances %}<tr>
+        <td><a href="{{ e.lien }}">{{ e.objet }}</a></td>
+        <td>{% for u, roles in e.destinataires %}{{ u.username }} <span class="text-muted">({{ roles|join:", " }})</span>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="text-danger">aucun</span>{% endfor %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div></div>
+    {% endif %}
+    <h2 class="h6">{{ avec|length }} personne{{ avec|length|pluralize }} recevrai{{ avec|length|pluralize:"t,ent" }} un récapitulatif</h2>
+    {% for u, sections in avec %}
+    <div class="card mb-2"><div class="card-header bg-white d-flex justify-content-between">
+      <strong>{{ u.get_full_name|default:u.username }}</strong><span class="small text-muted">{{ u.email }}{% if u.roles %} · {{ u.roles|join:", " }}{% endif %}</span></div>
+      <div class="card-body py-2 small">
+        {% for titre, items in sections %}
+          <div class="fw-semibold mt-1">{{ titre }}</div>
+          <ul class="mb-1">{% for texte, lien in items|slice:":5" %}<li>{{ texte }}</li>{% endfor %}{% if items|length > 5 %}<li class="text-muted">… et {{ items|length|add:"-5" }} autre(s)</li>{% endif %}</ul>
+        {% endfor %}
+      </div></div>
+    {% empty %}<p class="text-muted">Personne n'a rien à faire cette semaine.</p>{% endfor %}
+    {% if sans %}<p class="small text-muted mt-2">Rien à signaler pour : {% for u in sans %}{{ u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+  </div>
+  <div class="col-xl-4">
+    <h2 class="h6">Derniers envois</h2>
+    {% include "imports/_liste_taches.html" with taches=dernieres %}
+    <h2 class="h6 mt-3">E-mails d'échéance envoyés</h2>
+    <div class="card mb-3"><table class="table table-sm small mb-0">
+      {% for a in historique_echeances %}<tr><td>{{ a.date|date:"d/m/Y" }}</td><td>{{ a.destinataire }}</td><td class="text-muted">{{ a.objet|cut:"[e-M&E Alerte] " }}</td></tr>
+      {% empty %}<tr><td class="text-muted">Aucun.</td></tr>{% endfor %}
+    </table></div>
+    <h2 class="h6 mt-3">Récapitulatifs envoyés</h2>
+    <div class="card"><table class="table table-sm small mb-0">
+      {% for a in historique %}<tr><td>{{ a.date|date:"d/m/Y" }}</td><td>{{ a.destinataire }}</td><td class="text-muted">{{ a.contenu.sections|length }} rubrique(s)</td></tr>
+      {% empty %}<tr><td class="text-muted">Aucune.</td></tr>{% endfor %}
+    </table></div>
+  </div>
+</div>
+{% endblock %}

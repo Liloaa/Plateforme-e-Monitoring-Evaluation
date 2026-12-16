@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titre %}Demande de {{ d }}{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'comptes' %}">← Comptes</a></nav>
+<h1 class="h3 mb-3">Demande de compte — {{ d }}</h1>
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card"><div class="card-body small">
+      <dl class="row mb-0">
+        <dt class="col-5">Reçue le</dt><dd class="col-7">{{ d.date|date:"d/m/Y H:i" }}</dd>
+        <dt class="col-5">E-mail</dt><dd class="col-7">{{ d.email }}</dd>
+        <dt class="col-5">Téléphone</dt><dd class="col-7">{{ d.telephone|default:"—" }}</dd>
+        <dt class="col-5">Fonction</dt><dd class="col-7">{{ d.fonction|default:"—" }}</dd>
+        <dt class="col-5">Rôle demandé</dt><dd class="col-7">{{ d.role_demande }}</dd>
+        <dt class="col-5">Entité / code</dt><dd class="col-7">{{ d.entite|default:"" }}{{ d.responsable|default:"" }}</dd>
+      </dl>
+      <hr><strong>Justification</strong><p class="mb-0">{{ d.justification|linebreaksbr|default:"—" }}</p>
+    </div></div>
+    <div class="card mt-3 border-danger"><div class="card-body">
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="refuser">
+        <label class="form-label small fw-semibold" for="motif">Refuser — motif envoyé au demandeur</label>
+        <textarea class="form-control mb-2" id="motif" name="motif_refus" rows="2"></textarea>
+        <button class="btn btn-sm btn-outline-danger">Refuser la demande</button></form>
+    </div></div>
+  </div>
+  <div class="col-lg-8">
+    <div class="card"><div class="card-header bg-white"><strong>Valider : créer le compte</strong> <span class="small text-muted">— vérifiez et ajustez</span></div><div class="card-body">
+      <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="valider">
+        {% include "comptes/_champs_compte.html" %}
+        <div class="text-end mt-3"><button class="btn btn-primary">Créer le compte et envoyer l'e-mail</button></div>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

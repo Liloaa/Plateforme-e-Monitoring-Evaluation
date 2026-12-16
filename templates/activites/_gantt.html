@@ -1,0 +1,42 @@
+{# V2 : Gantt des étapes (activites/gantt.py). #}
+{% load l10n %}{% if gantt %}{% with c=gantt.couleurs %}
+<div class="card mt-4"><div class="card-header bg-white d-flex flex-wrap justify-content-between gap-2">
+  <strong>Gantt des étapes — prévu et réalisé</strong>
+  <span class="small text-muted">
+    <svg width="12" height="12" aria-hidden="true"><polygon points="6,0 12,6 6,12 0,6" fill="#fff" stroke="{{ c.bleu }}" stroke-width="2"/></svg> prévu ·
+    <svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="{{ c.vert }}"/></svg> réalisé à temps ·
+    <svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="{{ c.rouge }}"/></svg> réalisé en retard ·
+    <svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="{{ c.gris }}"/></svg> réalisé sans date prévue ·
+    <svg width="18" height="8" aria-hidden="true"><line x1="0" y1="4" x2="18" y2="4" stroke="{{ c.rouge }}" stroke-width="2" stroke-dasharray="4 3"/></svg> en retard, non réalisé
+  </span>
+</div><div class="card-body">
+  {% if gantt.en_retard %}<p class="small text-danger mb-2">{{ gantt.en_retard }} étape{{ gantt.en_retard|pluralize }} en retard, non réalisée{{ gantt.en_retard|pluralize }}.</p>{% endif %}
+  <div class="table-responsive">{% localize off %}
+  <svg viewBox="0 0 {{ gantt.largeur }} {{ gantt.hauteur }}" width="100%" style="min-width: 640px; font-family: system-ui, sans-serif"
+       role="img" aria-label="Gantt des étapes de l'activité {{ a.code_tom2pro }}">
+    {% for l in gantt.lignes %}{% if l.paire %}<rect x="0" y="{{ l.y_fond }}" width="{{ gantt.largeur }}" height="26" fill="#f6f7f9"/>{% endif %}{% endfor %}
+    {% for g in gantt.graduations %}
+      {% if g.x < gantt.x_zone %}<line x1="{{ g.x }}" y1="34" x2="{{ g.x }}" y2="{{ gantt.hauteur }}" stroke="#e3e6ea"/>
+      <text x="{{ g.x_texte }}" y="14" font-size="11" fill="#6c757d" text-anchor="{{ g.ancre }}">{{ g.texte }}</text>{% endif %}
+    {% endfor %}
+    <line x1="{{ gantt.aujourdhui.x }}" y1="22" x2="{{ gantt.aujourdhui.x }}" y2="{{ gantt.hauteur }}" stroke="#191919" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <text x="{{ gantt.aujourdhui.x }}" y="30" font-size="10" fill="#191919" text-anchor="middle">aujourd'hui</text>
+    <text x="{{ gantt.x_fin }}" y="30" font-size="10" fill="#6c757d" text-anchor="end">Écart</text>
+    {% for l in gantt.lignes %}
+    <g><title>{{ l.bulle }}</title>
+      <rect x="0" y="{{ l.y_fond }}" width="{{ gantt.largeur }}" height="26" fill="transparent"/>
+      <text x="8" y="{{ l.y_texte }}" font-size="12" fill="{% if l.sans_date %}#adb5bd{% else %}#191919{% endif %}">{{ l.court }}</text>
+      {% if l.barre %}<rect x="{{ l.barre.x }}" y="{{ l.y_barre }}" width="{{ l.barre.l }}" height="10" rx="3" fill="{{ c.bleu_clair }}"/>{% endif %}
+      {% if l.attente %}<line x1="{{ l.attente.x1 }}" y1="{{ l.y }}" x2="{{ l.attente.x2 }}" y2="{{ l.y }}" stroke="{{ c.rouge }}" stroke-width="2" stroke-dasharray="4 3"/>{% endif %}
+      {% if l.lien %}<line x1="{{ l.lien.x1 }}" y1="{{ l.y }}" x2="{{ l.lien.x2 }}" y2="{{ l.y }}" stroke="{{ l.lien.couleur }}" stroke-width="2"/>{% endif %}
+      {% if l.losange %}<polygon points="{{ l.losange }}" fill="#fff" stroke="{{ c.bleu }}" stroke-width="2"/>{% endif %}
+      {% if l.rx %}<circle cx="{{ l.rx }}" cy="{{ l.y }}" r="5.5" fill="{{ l.couleur }}" stroke="#fff" stroke-width="1.5"/>{% endif %}
+      {% if l.ecart %}<text x="{{ gantt.x_fin }}" y="{{ l.y_texte }}" font-size="10" fill="{% if 'retard' in l.ecart %}{{ c.rouge }}{% else %}{{ c.gris }}{% endif %}" text-anchor="end">{{ l.ecart }}</text>{% endif %}
+      {% if l.sans_date %}<text x="{{ gantt.marge_g }}" y="{{ l.y_texte }}" font-size="10" fill="#adb5bd" dx="4">non planifiée</text>{% endif %}
+    </g>
+    {% endfor %}
+  </svg>{% endlocalize %}
+  </div>
+  <p class="small text-muted mt-2 mb-0">Survoler une ligne pour voir les dates exactes. La barre bleu clair va de la date prévue de l'étape précédente à celle de l'étape.</p>
+</div></div>
+{% endwith %}{% endif %}

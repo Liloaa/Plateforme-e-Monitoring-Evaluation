@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titre %}Mon compte{% endblock %}
+{% block contenu %}
+<h1 class="h3 mb-3">Mon compte</h1>
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card mb-3"><div class="card-body">
+      <dl class="row small mb-0">
+        <dt class="col-5">Identifiant</dt><dd class="col-7">{{ u.username }}</dd>
+        <dt class="col-5">Nom</dt><dd class="col-7">{{ u.get_full_name|default:"—" }}</dd>
+        <dt class="col-5">E-mail</dt><dd class="col-7">{{ u.email }}</dd>
+        <dt class="col-5">Rôles</dt><dd class="col-7">{{ u.roles|join:", "|default:"—" }}{% if u.entite %} · {{ u.entite }}{% endif %}{% if u.responsable %} · {{ u.responsable }}{% endif %}</dd>
+      </dl>
+      <p class="small text-muted mt-2 mb-0">Pour modifier ces informations, contactez l'administrateur.</p>
+    </div></div>
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Sécurité</h2>
+      <p class="small mb-2">Double authentification : <span class="badge text-bg-success">Active</span> · {{ nb_codes }} code{{ nb_codes|pluralize }} de secours restant{{ nb_codes|pluralize }}</p>
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'password_change' %}">Changer mon mot de passe</a>
+        <form method="post" action="{% url 'codes_secours' %}">{% csrf_token %}
+          <button class="btn btn-sm btn-outline-secondary" onclick="return confirm('Les anciens codes de secours ne marcheront plus. Continuer ?')">Nouveaux codes de secours</button></form>
+      </div>
+      <p class="small text-muted mt-2 mb-0">Nouveau téléphone ? Demandez à l'administrateur de réinitialiser votre double authentification.</p>
+    </div></div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card"><div class="card-header bg-white"><strong>Mes dernières connexions</strong></div>
+      <table class="table table-sm small mb-0">
+        {% for e in evenements %}<tr><td>{{ e.date|date:"d/m/Y H:i" }}</td><td>{{ e.get_type_display }}</td><td class="text-muted">{{ e.detail }}</td><td class="text-muted">{{ e.adresse_ip|default:"" }}</td></tr>
+        {% empty %}<tr><td class="text-muted">Aucun événement.</td></tr>{% endfor %}
+      </table>
+      <div class="card-footer bg-white small text-muted">Une connexion que vous ne reconnaissez pas ? Changez votre mot de passe et prévenez l'administrateur.</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

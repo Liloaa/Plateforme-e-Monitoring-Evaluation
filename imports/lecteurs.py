@@ -15,10 +15,15 @@ class FormatInvalide(Exception):
     """E1 de UC05 : mauvais fichier ou format inattendu."""
 
 
+VALEURS_VIDES = {"nan", "none", "null", "n/a", "#n/a"}
+
+
 def texte(v):
+    """Nettoie une cellule texte. « nan », « None »… (traces d'anciens scripts) deviennent vides."""
     if v is None:
         return ""
-    return re.sub(r"\s+", " ", str(v)).strip()
+    t = re.sub(r"\s+", " ", str(v)).strip()
+    return "" if t.lower() in VALEURS_VIDES else t
 
 
 def decimal_ou_none(v):
@@ -45,8 +50,18 @@ class Lecteur:
 
     def __init__(self, chemin):
         self.chemin = chemin
-        # data_only=True : on lit les valeurs calculées des formules (RG10).
-        self.classeur = openpyxl.load_workbook(chemin, data_only=True, read_only=True)
+        from pathlib import Path
+        p = Path(chemin)
+        if not p.exists():
+            raise FormatInvalide(f"Fichier introuvable : {chemin}. Vérifiez le nom (ls donnees_test) et l'extension .xlsx.")
+        if p.suffix.lower() not in (".xlsx", ".xlsm"):
+            raise FormatInvalide(f"« {p.name} » n'est pas un fichier .xlsx. Si c'est un .xls, ouvrez-le dans Excel "
+                                 "et enregistrez-le au format .xlsx.")
+        try:
+            # data_only=True : on lit les valeurs calculées des formules (RG10).
+            self.classeur = openpyxl.load_workbook(chemin, data_only=True, read_only=True)
+        except Exception as e:
+            raise FormatInvalide(f"Impossible d'ouvrir « {p.name} » : {e}")
         self.verifier_format()
 
     def verifier_format(self):
@@ -191,3 +206,313 @@ class LecteurPlanSuivi(Lecteur):
             except (ValueError, TypeError) as e:
                 self._erreur("Suivi_Tâches", num, str(e))
         return resultats
+
+
+def texte_long(v):
+    """Comme texte(), mais garde les retours à la ligne (puces « • » des recommandations)."""
+    if v is None:
+        return ""
+    lignes = [re.sub(r"[ \t\xa0]+", " ", l).strip() for l in str(v).replace("\r", "").split("\n")]
+    t = "\n".join(l for l in lignes if l)
+    return "" if t.lower() in VALEURS_VIDES else t
+
+
+class LecteurRecommandations(Lecteur):
+    """Tableau de suivi des recommandations (CS8) : une ligne par recommandation à partir de la ligne 5.
+    Les colonnes J (jours restants) et K (urgence) sont des formules : e-M&E les recalcule (RG14)."""
+    feuilles_attendues = ("Tableau de suivi",)
+    ENTETES = ["N°", "Axe", "Sous-thème", "Constat", "Recommandations", "Responsable(s)",
+               "Responsables / Leads UCP", "Échéance (texte du rapport)", "Date indicative"]
+
+    def verifier_format(self):
+        super().verifier_format()
+        ws = self.classeur["Tableau de suivi"]
+        entetes = [texte(c) for c in next(ws.iter_rows(min_row=4, max_row=4, max_col=9, values_only=True))]
+        if entetes != self.ENTETES:
+            raise FormatInvalide(f"Ligne 4 inattendue : {entetes}. Attendu : {self.ENTETES}.")
+
+    def titre(self):
+        t = texte(self.classeur["Tableau de suivi"]["A1"].value)
+        return t.split("—", 1)[1].strip() if "—" in t else t
+
+    def lire(self):
+        lignes, erreurs = [], []
+        ws = self.classeur["Tableau de suivi"]
+        for n, r in enumerate(ws.iter_rows(min_row=5, max_col=13, values_only=True), start=5):
+            if r[0] is None or texte(r[0]) == "":
+                continue
+            try:
+                d = {
+                    "ligne": n, "numero": int(r[0]), "axe": texte(r[1]), "sous_theme": texte(r[2]),
+                    "constat": texte_long(r[3]), "recommandations": texte_long(r[4]),
+                    "texte_responsables": texte(r[5]), "lead": texte(r[6]), "echeance_texte": texte(r[7]),
+                    "date_indicative": date_ou_none(r[8]), "statut": texte(r[11]) or "Non démarré",
+                    "commentaire": texte_long(r[12]),
+                }
+            except (ValueError, TypeError) as e:
+                erreurs.append({"feuille": "Tableau de suivi", "ligne": n, "message": str(e)})
+                continue
+            if not d["axe"]:
+                erreurs.append({"feuille": "Tableau de suivi", "ligne": n, "message": "Axe vide."})
+            if not d["lead"]:
+                erreurs.append({"feuille": "Tableau de suivi", "ligne": n, "message": "Lead UCP (colonne G) vide."})
+            lignes.append(d)
+        return lignes, erreurs
+
+
+# --- GC7 (Suivi budgétaire cumulé, export TOM²PRO) -----------------------------------------
+
+MOIS = {"jan": 1, "fev": 2, "fév": 2, "mar": 3, "avr": 4, "mai": 5, "juin": 6, "juil": 7, "aou": 8, "aoû": 8,
+        "sep": 9, "oct": 10, "nov": 11, "dec": 12, "déc": 12}
+
+
+def _mois(mot):
+    mot = mot.lower().strip(".")
+    for prefixe in sorted(MOIS, key=len, reverse=True):
+        if mot.startswith(prefixe):
+            return MOIS[prefixe]
+    return None
+
+
+def periode_depuis_entete(entete):
+    """« Réalisations A1\\nJuillet au déc 2024 » -> ("A1", "Juillet au déc 2024", date(2024,7,1), date(2024,12,31))."""
+    import calendar
+    m = re.match(r"\s*R[ée]alisations?\s+(A\d+)\s*(.*)", entete, re.S | re.I)
+    if not m:
+        return None
+    code, libelle = m.group(1).upper(), re.sub(r"\s+", " ", m.group(2)).strip()
+    mots = re.findall(r"[A-Za-zÀ-ÿ]+|\d{4}", libelle)
+    annees = [int(x) for x in mots if x.isdigit()]
+    mois = [_mois(x) for x in mots if not x.isdigit() and _mois(x)]
+    if not annees or len(mois) < 2:
+        raise FormatInvalide(f"Période illisible dans l'en-tête « {entete} » (attendu : « Réalisations A4 Juillet au déc 2026 »).")
+    an_fin = annees[-1]
+    an_debut = annees[0] if len(annees) > 1 else (an_fin if mois[0] <= mois[-1] else an_fin - 1)
+    debut = date(an_debut, mois[0], 1)
+    fin = date(an_fin, mois[-1], calendar.monthrange(an_fin, mois[-1])[1])
+    return code, libelle, debut, fin
+
+
+class LecteurGC7:
+    """Feuille CUMUL : Code | Libellé | Budget réduit | Réalisations A1..An | Cumul | Restant | Explications.
+    Les autres feuilles (export brut TOM²PRO) ne sont pas lues."""
+    FEUILLE = "CUMUL"
+
+    def __init__(self, chemin):
+        from pathlib import Path
+        p = Path(chemin)
+        self.nom = p.name
+        if not p.exists():
+            raise FormatInvalide(f"Fichier introuvable : {chemin}. Vérifiez le nom et l'extension (.xls ou .xlsx).")
+        try:
+            if p.suffix.lower() == ".xls":
+                import xlrd
+                wb = xlrd.open_workbook(str(p))
+                if self.FEUILLE not in wb.sheet_names():
+                    raise FormatInvalide(f"Feuille « {self.FEUILLE} » absente (feuilles : {', '.join(wb.sheet_names())}).")
+                sh = wb.sheet_by_name(self.FEUILLE)
+                self.lignes = [sh.row_values(r) for r in range(sh.nrows)]
+            elif p.suffix.lower() in (".xlsx", ".xlsm"):
+                wb = openpyxl.load_workbook(str(p), data_only=True, read_only=True)
+                if self.FEUILLE not in wb.sheetnames:
+                    raise FormatInvalide(f"Feuille « {self.FEUILLE} » absente (feuilles : {', '.join(wb.sheetnames)}).")
+                self.lignes = [list(r) for r in wb[self.FEUILLE].iter_rows(values_only=True)]
+            else:
+                raise FormatInvalide(f"« {p.name} » : format non pris en charge (attendu .xls ou .xlsx).")
+        except FormatInvalide:
+            raise
+        except Exception as e:
+            raise FormatInvalide(f"Impossible d'ouvrir « {p.name} » : {e}")
+        self._lire_entete()
+
+    def _lire_entete(self):
+        for i, l in enumerate(self.lignes[:15]):
+            if texte(l[0]) == "Code" and texte(l[1]).startswith("Libell"):
+                self.ligne_entete = i
+                entete = [str(c or "") for c in l]
+                break
+        else:
+            raise FormatInvalide("Ligne d'en-tête « Code | Libellé | Budget… » introuvable dans la feuille CUMUL.")
+        self.periodes, self.col_periodes = [], []
+        for j, e in enumerate(entete):
+            p = periode_depuis_entete(e)
+            if p:
+                self.periodes.append(p)
+                self.col_periodes.append(j)
+        if not self.periodes:
+            raise FormatInvalide("Aucune colonne « Réalisations A1, A2… » trouvée.")
+        bas = [e.upper() for e in entete]
+        self.col_budget = next((j for j, e in enumerate(bas) if "BUDGET" in e and "RESTANT" not in e), None)
+        self.col_cumul = next((j for j, e in enumerate(bas) if "CUMUL" in e and "REALIS" in e.replace("É", "E")), None)
+        self.col_expl_periode = next((j for j, e in enumerate(bas) if "EXPLICATION" in e and "PERIO" in e.replace("É", "E")), None)
+        self.col_expl_cumul = next((j for j, e in enumerate(bas) if "EXPLICATION" in e and "CUMUL" in e), None)
+        if self.col_budget is None or self.col_cumul is None:
+            raise FormatInvalide("Colonnes « BUDGET REDUIT » ou « Réalisations CUMULEES » introuvables.")
+
+    @staticmethod
+    def _nombre(v):
+        if v in (None, ""):
+            return Decimal("0")
+        if isinstance(v, str):
+            v = v.replace("\xa0", "").replace(" ", "").replace(",", ".")
+        return Decimal(str(v)).quantize(Decimal("0.01"))
+
+    def lire(self):
+        """Renvoie (lignes, total_fichier, erreurs, avertissements)."""
+        lignes, erreurs, avert, total = [], [], [], None
+        for n, l in enumerate(self.lignes[self.ligne_entete + 1:], start=self.ligne_entete + 2):
+            l = list(l) + [""] * 20
+            code = texte(l[0])
+            if not code and texte(l[1]).lower() == "total":
+                total = {"budget": self._nombre(l[self.col_budget]), "cumul": self._nombre(l[self.col_cumul])}
+                continue
+            if not code:
+                continue
+            if not re.fullmatch(r"[HN]\d{3}", code):
+                erreurs.append({"ligne": n, "message": f"Code « {code} » invalide (H ou N + 3 chiffres)."})
+                continue
+            try:
+                d = {"ligne": n, "code": code, "libelle": texte(l[1]), "budget": self._nombre(l[self.col_budget]),
+                     "montants": [self._nombre(l[j]) for j in self.col_periodes],
+                     "cumul_fichier": self._nombre(l[self.col_cumul])}
+            except (InvalidOperation, ValueError):
+                erreurs.append({"ligne": n, "message": f"{code} : montant non numérique."})
+                continue
+            for cle, col in (("expl_periode", self.col_expl_periode), ("expl_cumul", self.col_expl_cumul)):
+                v = l[col] if col is not None else ""
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    avert.append(f"{code} (ligne {n}) : un nombre ({v:,.2f}) se trouve dans une colonne d'explication ; ignoré.")
+                    v = ""
+                d[cle] = texte(v)
+            if abs(sum(d["montants"]) - d["cumul_fichier"]) > Decimal("0.05"):
+                erreurs.append({"ligne": n, "message": f"{code} : la somme des périodes ({sum(d['montants'])}) "
+                                                       f"≠ cumul du fichier ({d['cumul_fichier']})."})
+            lignes.append(d)
+        codes = [d["code"] for d in lignes]
+        for c in sorted({c for c in codes if codes.count(c) > 1}):
+            erreurs.append({"ligne": "-", "message": f"Code {c} en double."})
+        if total:
+            somme = sum(d["cumul_fichier"] for d in lignes)
+            if abs(somme - total["cumul"]) > Decimal("1"):
+                erreurs.append({"ligne": "Total", "message": f"Total du fichier ({total['cumul']}) ≠ somme des lignes ({somme})."})
+        return lignes, total, erreurs, avert
+
+
+# --- Découpage administratif (COD-AB OCHA) et RMA (export DHIS2) ---------------------------
+
+import unicodedata
+
+
+def cle_nom(v):
+    """Clé de comparaison des noms de lieux : sans accents, casse ni ponctuation."""
+    s = unicodedata.normalize("NFKD", str(v or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _feuille_dicts(ws):
+    it = ws.iter_rows(values_only=True)
+    entete = [cle_nom(c) for c in next(it)]
+    for n, r in enumerate(it, start=2):
+        if r is None or all(c in (None, "") for c in r):
+            continue
+        yield n, dict(zip(entete, r))
+
+
+class LecteurDecoupage:
+    """Fichier mdg_admin_boundaries.xlsx (OCHA COD-AB) : pays, 24 régions, districts, communes, fokontany
+    (feuille mdg_admin4) et coordonnées du centre de chaque zone (mdg_adminpoints)."""
+    FEUILLES = ("mdg_admin0", "mdg_admin1", "mdg_admin2", "mdg_admin3", "mdg_admin4", "mdg_adminpoints")
+
+    def __init__(self, chemin):
+        from pathlib import Path
+        if not Path(chemin).exists():
+            raise FormatInvalide(f"Fichier introuvable : {chemin}.")
+        try:
+            self.classeur = openpyxl.load_workbook(chemin, data_only=True, read_only=True)
+        except Exception as e:
+            raise FormatInvalide(f"Impossible d'ouvrir le fichier : {e}")
+        manquantes = [f for f in self.FEUILLES if f not in self.classeur.sheetnames]
+        if manquantes:
+            raise FormatInvalide(f"Feuille(s) manquante(s) : {', '.join(manquantes)}")
+
+    def lire(self):
+        zones = []
+        for niveau in range(0, 5):
+            for _, d in _feuille_dicts(self.classeur[f"mdg_admin{niveau}"]):
+                zones.append({"niveau": niveau, "pcode": texte(d.get(f"adm{niveau} pcode")),
+                              "nom": texte(d.get(f"adm{niveau} name")),
+                              "parent": texte(d.get(f"adm{niveau - 1} pcode")) if niveau else ""})
+        points = {}
+        for _, d in _feuille_dicts(self.classeur["mdg_adminpoints"]):
+            niveau = int(d.get("admin level") or 0)
+            if niveau > 4:
+                continue
+            pcode = texte(d.get(f"adm{niveau} pcode")) if niveau else "MG"
+            try:
+                points[pcode] = (float(d["x coord"]), float(d["y coord"]))
+            except (TypeError, ValueError, KeyError):
+                pass
+        return zones, points
+
+
+class LecteurRMA:
+    """Export RMA (DHIS2) : feuilles « RMA Comm » (fokontany) et « RMA CSB » (formations sanitaires).
+    La colonne REGION n'est pas utilisée : la région se déduit du district (RG11)."""
+    FEUILLES = {"communautaire": "RMA Comm", "csb": "RMA CSB"}
+
+    def __init__(self, chemin):
+        from pathlib import Path
+        p = Path(chemin)
+        self.nom = p.name
+        if not p.exists():
+            raise FormatInvalide(f"Fichier introuvable : {chemin}.")
+        try:
+            self.classeur = openpyxl.load_workbook(chemin, data_only=True, read_only=True)
+        except Exception as e:
+            raise FormatInvalide(f"Impossible d'ouvrir « {p.name} » : {e}")
+        self.feuilles = {niv: f for niv, f in self.FEUILLES.items() if f in self.classeur.sheetnames}
+        if not self.feuilles:
+            raise FormatInvalide(f"Aucune feuille « RMA Comm » ou « RMA CSB » dans « {p.name} ».")
+
+    @staticmethod
+    def _entier(v):
+        """Nombre, ou None si la cellule contient un commentaire (« EN DOUBLE », « centre fermé »…)."""
+        if v in (None, ""):
+            return 0
+        try:
+            return int(float(v))
+        except (TypeError, ValueError):
+            return None
+
+    def lignes(self):
+        """Génère (niveau, n°ligne, dict) ou lève FormatInvalide si une colonne manque."""
+        for niveau, feuille in self.feuilles.items():
+            ws = self.classeur[feuille]
+            entete = [cle_nom(c) for c in next(ws.iter_rows(max_row=1, values_only=True))]
+            def col(*noms):
+                for nom in noms:
+                    if nom in entete:
+                        return entete.index(nom)
+                raise FormatInvalide(f"Feuille « {feuille} » : colonne « {noms[0]} » introuvable.")
+            c = {
+                "district": col("district"), "commune": col("commune"), "periode": col("periodcode"),
+                "attendu": col("rma attendu"), "recu": col("rma recu"), "a_temps": col("rma prompt"),
+                "uid": col("uid fokontany") if niveau == "communautaire" else col("uid fs"),
+                "nom": col("fokontany") if niveau == "communautaire" else col("fs"),
+            }
+            if niveau == "communautaire":
+                c["rattachement"] = col("csb rattachement")
+            else:
+                c["type"] = col("type")
+            for n, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                if not r or r[c["uid"]] in (None, ""):
+                    continue
+                yield niveau, n, {
+                    "district": texte(r[c["district"]]), "commune": texte(r[c["commune"]]),
+                    "periode": texte(r[c["periode"]]).split(".")[0], "uid": texte(r[c["uid"]]),
+                    "nom": texte(r[c["nom"]]), "attendu": self._entier(r[c["attendu"]]),
+                    "recu": self._entier(r[c["recu"]]), "a_temps": self._entier(r[c["a_temps"]]),
+                    "rattachement": texte(r[c["rattachement"]]) if "rattachement" in c else "",
+                    "type": texte(r[c["type"]]) if "type" in c else "",
+                    "brut": " / ".join(texte(r[c[k]]) for k in ("attendu", "recu", "a_temps")),
+                }

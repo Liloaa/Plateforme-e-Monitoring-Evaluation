@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% load eme %}
+{% block titre %}Gestion des activités{% endblock %}
+{% block contenu %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Gestion des activités</h1>
+    <p class="text-muted small mb-0">Ajouter, modifier ou archiver une activité : remplace l'ajout ou la suppression de lignes dans Suivi_Activités.</p>
+  </div>
+  <a class="btn btn-primary" href="{% url 'nouvelle_activite' %}">+ Nouvelle activité</a>
+</div>
+
+<ul class="nav nav-pills mb-3">
+  <li class="nav-item"><a class="nav-link {% if vue != 'archivees' %}active{% endif %}" href="?vue=actives">Actives <span class="badge text-bg-light">{{ nb_actives }}</span></a></li>
+  <li class="nav-item"><a class="nav-link {% if vue == 'archivees' %}active{% endif %}" href="?vue=archivees">Archivées <span class="badge text-bg-light">{{ nb_archivees }}</span></a></li>
+</ul>
+
+<form class="row g-2 mb-3" method="get">
+  <input type="hidden" name="vue" value="{{ vue }}">
+  <div class="col-md-5"><input class="form-control" name="q" value="{{ q }}" placeholder="Rechercher un code ou un intitulé"></div>
+  <div class="col-auto"><button class="btn btn-outline-secondary">Rechercher</button></div>
+</form>
+
+<div class="card">
+<div class="table-responsive">
+<table class="table table-hover align-middle mb-0">
+  <thead class="table-light"><tr>
+    <th>Code</th><th>Intitulé</th><th>Type</th><th>AGMO</th><th>Resp. UCP</th>
+    <th class="text-end">Budget</th><th>Statut</th><th class="text-end">Actions</th>
+  </tr></thead>
+  <tbody>
+  {% for a, supprimable in activites %}
+    <tr>
+      <td class="fw-semibold">{% if a.archivee %}{{ a.code_tom2pro }}{% else %}<a href="{% url 'fiche_activite' a.code_tom2pro %}">{{ a.code_tom2pro }}</a>{% endif %}</td>
+      <td class="intitule small">{{ a.intitule|truncatechars:90 }}</td>
+      <td class="small">{{ a.type.code }}</td>
+      <td class="small">{{ a.entite_agmo }}</td>
+      <td class="small">{{ a.responsable_pr }}</td>
+      <td class="text-end text-nowrap">{{ a.budget_pluriannuel|montant }}</td>
+      <td><span class="badge text-bg-{{ a.statut|couleur_statut }}">{{ a.get_statut_display }}</span></td>
+      <td class="text-end text-nowrap">
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'modifier_activite' a.code_tom2pro %}">Modifier</a>
+        <form class="d-inline" method="post" action="{% url 'archiver_activite' a.code_tom2pro %}">{% csrf_token %}
+          {% if a.archivee %}
+            <input type="hidden" name="restaurer" value="1">
+            <button class="btn btn-sm btn-outline-success">Restaurer</button>
+          {% else %}
+            <button class="btn btn-sm btn-outline-secondary" onclick="return confirm('Archiver {{ a.code_tom2pro }} ? Elle sortira des listes et des tableaux de bord, son historique est conservé.')">Archiver</button>
+          {% endif %}
+        </form>
+        {% if supprimable %}
+        <form class="d-inline" method="post" action="{% url 'supprimer_activite' a.code_tom2pro %}">{% csrf_token %}
+          <button class="btn btn-sm btn-outline-danger" title="Possible seulement pour une activité créée par erreur (aucune date, aucune saisie, aucune dépense)" onclick="return confirm('Supprimer définitivement {{ a.code_tom2pro }} ?')">Supprimer</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="8" class="text-center text-muted py-4">Aucune activité.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</div>
+<p class="small text-muted mt-2">« Supprimer » n'apparaît que pour une activité créée par erreur (aucune date, aucune saisie, aucune dépense). Dans les autres cas on archive : l'historique reste consultable et l'activité peut être restaurée.</p>
+{% endblock %}

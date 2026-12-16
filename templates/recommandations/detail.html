@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% load eme %}
+{% block titre %}Recommandation {{ r.numero }}{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'recommandations' %}">← Recommandations</a></nav>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h1 class="h4 mb-1">N°{{ r.numero }} · {{ r.sous_theme }}</h1>
+    <div class="text-muted small">{{ r.axe.evaluation }} › {{ r.axe }}</div>
+  </div>
+  {% if est_admin %}
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-primary" href="{% url 'recommandation_modifier' r.pk %}">Modifier</a>
+    <form method="post" action="{% url 'recommandation_archiver' r.pk %}">{% csrf_token %}
+      {% if r.archivee %}<input type="hidden" name="restaurer" value="1"><button class="btn btn-sm btn-outline-success">Restaurer</button>
+      {% else %}<button class="btn btn-sm btn-outline-secondary" onclick="return confirm('Archiver cette recommandation ?')">Archiver</button>{% endif %}
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Statut</div><span class="badge fs-6 text-bg-{{ r.statut|couleur_reco }}">{{ r.statut }}</span>{% if r.date_cloture %}<div class="small text-muted mt-1">le {{ r.date_cloture|date:"d/m/Y" }}</div>{% endif %}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Urgence</div><span class="badge fs-6 text-bg-{{ urgence|couleur_reco }} {% if urgence|couleur_reco == 'light' %}border{% endif %}">{{ urgence }}</span>{% if jours is not None and r.statut != "Réalisé" %}<div class="small text-muted mt-1">{% if jours < 0 %}dépassée de {{ jours|stringformat:"d"|slice:"1:" }} jours{% else %}{{ jours }} jours restants{% endif %}</div>{% endif %}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Échéance</div><div>{{ r.date_indicative|date:"d/m/Y"|default:"Sans date" }}</div><div class="small text-muted">{{ r.echeance_texte }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Lead UCP</div><div class="fw-semibold">{{ r.lead }}</div><div class="small text-muted">Seul à pouvoir déclarer « Réalisé »</div></div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xl-6">
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Constat</h2><p class="small">{{ r.constat|linebreaksbr|default:"—" }}</p>
+      <h2 class="h6">Recommandations</h2><p class="small">{{ r.recommandations|linebreaksbr|default:"—" }}</p>
+      <h2 class="h6">Responsable(s) selon le rapport</h2><p class="small mb-2">{{ r.texte_responsables|default:"—" }}</p>
+      <div class="small"><span class="text-muted">Suivi aussi par :</span>
+        {% for e in r.entites_liees.all %}<span class="badge text-bg-light border">{{ e }}</span>{% endfor %}
+        {% for p in r.responsables_lies.all %}<span class="badge text-bg-light border">{{ p }}</span>{% endfor %}
+        {% if not r.entites_liees.exists and not r.responsables_lies.exists %}<span class="text-muted">personne d'autre que le Lead{% if est_admin %} — <a href="{% url 'recommandation_modifier' r.pk %}">choisir les entités</a>{% endif %}</span>{% endif %}
+      </div>
+    </div></div>
+    <div class="card mb-3"><div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <span><strong>Sous-actions</strong>{% if avancement.1 %} <span class="text-muted small">— {{ avancement.0 }} réalisée{{ avancement.0|pluralize }} sur {{ avancement.1 }}</span>{% endif %}</span>
+      {% if gere_sous_actions %}<a class="btn btn-sm btn-outline-primary" href="{% url 'sous_action_nouvelle' r.pk %}">Ajouter une sous-action</a>{% endif %}
+    </div>
+    {% if avancement.1 %}
+      <div class="px-3 pt-2"><div class="progress" role="progressbar" aria-label="Avancement des sous-actions" style="height: 8px">
+        <div class="progress-bar bg-success" style="width: {% widthratio avancement.0 avancement.1 100 %}%"></div></div></div>
+      <ul class="list-group list-group-flush">
+      {% for sa, peut, retard in sous_actions %}
+        <li class="list-group-item small">
+          <div class="d-flex justify-content-between gap-2">
+            <div><strong>{{ r.numero }}.{{ sa.ordre }}</strong> {{ sa.libelle }}
+              <div class="text-muted">Porteur : {{ sa.porteur }} · Échéance : {{ sa.date_prevue|date:"d/m/Y"|default:"sans date" }}
+                {% if retard %}<span class="badge text-bg-danger">en retard</span>{% endif %}
+                {% if sa.date_realisation %} · réalisée le {{ sa.date_realisation|date:"d/m/Y" }}{% endif %}</div></div>
+            <div class="text-end text-nowrap"><span class="badge text-bg-{{ sa.statut|couleur_reco }}">{{ sa.statut }}</span>
+              {% if gere_sous_actions %}<div><a href="{% url 'sous_action' r.pk sa.pk %}">modifier</a></div>{% endif %}</div>
+          </div>
+          {% if peut and not gere_sous_actions %}
+          <form method="post" action="{% url 'sous_action_avancer' r.pk sa.pk %}" class="d-flex gap-2 mt-2">{% csrf_token %}
+            <select name="statut" class="form-select form-select-sm" style="max-width: 11rem">
+              {% for c, l in statuts_sa %}<option value="{{ c }}" {% if c == sa.statut %}selected{% endif %}>{{ l }}</option>{% endfor %}
+            </select>
+            <input name="commentaire" class="form-control form-control-sm" placeholder="Commentaire (facultatif)">
+            <button class="btn btn-sm btn-primary">Mettre à jour</button>
+          </form>{% endif %}
+        </li>
+      {% endfor %}
+      </ul>
+      {% if r.statut != "Réalisé" and avancement.0 == avancement.1 and est_lead %}<div class="card-body py-2 small text-success">Toutes les sous-actions sont réalisées : vous pouvez déclarer la recommandation « Réalisé ».</div>{% endif %}
+      {% if est_lead and avancement.0 < avancement.1 %}<div class="card-body py-2 small text-muted">Il reste des sous-actions non réalisées.</div>{% endif %}
+    {% else %}
+      <div class="card-body small text-muted">Aucune sous-action.{% if gere_sous_actions %} Découpez la recommandation en actions concrètes, chacune avec son porteur et son échéance.{% endif %}</div>
+    {% endif %}
+    </div>
+  </div>
+  <div class="col-xl-6">
+    {% if proposition %}
+    <div class="alert alert-warning py-2">
+      <strong>Clôture proposée</strong> par {{ proposition.auteur }} le {{ proposition.date|date:"d/m/Y" }}.
+      {% if est_lead %}Choisissez « Réalisé » ci-dessous pour clôturer, ou répondez par un commentaire avec un autre statut.{% else %}En attente de la décision du Lead {{ r.lead }}.{% endif %}
+    </div>
+    {% endif %}
+    <div class="card mb-3"><div class="card-header bg-white"><strong>Pièces justificatives</strong>{% if pieces %} <span class="text-muted small">— {{ pieces|length }}</span>{% endif %}</div>
+      <ul class="list-group list-group-flush">
+      {% for pj, peut_suppr in pieces %}
+        <li class="list-group-item small d-flex justify-content-between gap-2">
+          <div><a href="{% url 'piece_telecharger' r.pk pj.pk %}">{{ pj.nom_original }}</a> <span class="text-muted">({{ pj.taille_lisible }})</span>
+            {% if pj.description %}<div>{{ pj.description }}</div>{% endif %}
+            <div class="text-muted">Déposée par {{ pj.deposee_par.get_full_name|default:pj.deposee_par.username }} le {{ pj.date|date:"d/m/Y" }}{% if pj.sous_action %} · sous-action {{ r.numero }}.{{ pj.sous_action.ordre }}{% endif %}</div></div>
+          {% if peut_suppr %}<form method="post" action="{% url 'piece_supprimer' r.pk pj.pk %}">{% csrf_token %}
+            <button class="btn btn-sm btn-link text-danger p-0" onclick="return confirm('Supprimer cette pièce jointe ?')">supprimer</button></form>{% endif %}
+        </li>
+      {% empty %}
+        <li class="list-group-item small text-muted">Aucune pièce jointe.</li>
+      {% endfor %}
+      </ul>
+      {% if peut_deposer %}
+      <div class="card-body border-top">
+        <form method="post" action="{% url 'piece_deposer' r.pk %}" enctype="multipart/form-data" class="row g-2">{% csrf_token %}
+          <div class="col-12"><input type="file" name="fichier" class="form-control form-control-sm" required></div>
+          <div class="col-md-{% if sous_actions %}7{% else %}12{% endif %}"><input name="description" class="form-control form-control-sm" maxlength="255" placeholder="Description (ex. rapport de formation, PV)"></div>
+          {% if sous_actions %}<div class="col-md-5"><select name="sous_action" class="form-select form-select-sm">
+            <option value="">Toute la recommandation</option>
+            {% for sa, p, rt in sous_actions %}<option value="{{ sa.pk }}">Sous-action {{ r.numero }}.{{ sa.ordre }}</option>{% endfor %}
+          </select></div>{% endif %}
+          <div class="col-12 d-flex justify-content-between align-items-center">
+            <span class="form-text m-0">10 Mo au maximum · {{ extensions }}</span>
+            <button class="btn btn-sm btn-primary">Joindre</button></div>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    <div class="card mb-3"><div class="card-header bg-white"><strong>Ajouter un suivi</strong></div><div class="card-body">
+      <form method="post" novalidate>{% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="mb-2">{{ form.commentaire.label_tag }}{{ form.commentaire }}{% for e in form.commentaire.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+        {% if form.statut %}<div class="mb-2">{{ form.statut.label_tag }}{{ form.statut }}{% for e in form.statut.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endif %}
+        {% if form.proposer_cloture %}<div class="form-check mb-2">{{ form.proposer_cloture }} <label class="form-check-label small" for="{{ form.proposer_cloture.id_for_label }}">{{ form.proposer_cloture.label }}</label></div>{% endif %}
+        <div class="text-end"><button class="btn btn-primary">Enregistrer le suivi</button></div>
+      </form>
+    </div></div>
+    <div class="card"><div class="card-header bg-white"><strong>Historique du suivi</strong> <span class="text-muted small">— colonne M d'Excel et suivis e-M&amp;E</span></div>
+      <ul class="list-group list-group-flush">
+      {% for s in suivis %}
+        <li class="list-group-item small">
+          <div class="d-flex justify-content-between"><strong>{% if s.auteur %}{{ s.auteur.get_full_name|default:s.auteur.username }}{% else %}Repris du fichier Excel{% endif %}</strong>
+            <span class="text-muted">{% if s.auteur %}{{ s.date|date:"d/m/Y H:i" }}{% endif %}</span></div>
+          {% if s.statut %}<div>Statut → <span class="badge text-bg-{{ s.statut|couleur_reco }}">{{ s.statut }}</span></div>{% endif %}
+          {% if s.proposition_cloture %}<div><span class="badge text-bg-warning">Propose la clôture</span></div>{% endif %}
+          <div class="mt-1">{{ s.commentaire|linebreaksbr }}</div>
+        </li>
+      {% empty %}
+        <li class="list-group-item small text-muted">Aucun suivi pour l'instant.</li>
+      {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

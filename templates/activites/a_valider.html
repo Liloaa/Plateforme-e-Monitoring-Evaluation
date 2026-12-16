@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load eme %}
+{% block titre %}À valider{% endblock %}
+{% block contenu %}
+<div class="mb-3">
+  <h1 class="h3 mb-0">À valider</h1>
+  <p class="text-muted small mb-0">
+    {{ total }} saisie{{ total|pluralize }} soumise{{ total|pluralize }} par les AgMo sur vos activités.
+    Les valeurs soumises sont déjà visibles dans la fiche, marquées « en attente ». Valider les confirme ; renvoyer rétablit la valeur précédente et prévient l'AgMo par email.
+  </p>
+</div>
+
+{% if not total %}
+  <div class="card card-body text-center text-muted py-5">Aucune saisie en attente. Tout est à jour.</div>
+{% else %}
+<form method="post" id="lot">{% csrf_token %}<input type="hidden" name="action" value="valider_lot"></form>
+
+{% for activite, saisies in groupes %}
+<div class="card mb-3">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <div>
+      <a class="fw-semibold" href="{% url 'fiche_activite' activite.code_tom2pro %}">{{ activite.code_tom2pro }}</a>
+      <span class="small">{{ activite.intitule|truncatechars:100 }}</span>
+      <div class="small text-muted">AgMo {{ activite.entite_agmo }} · statut actuel <strong>{{ activite.statut }}</strong></div>
+    </div>
+    <span class="badge text-bg-warning">{{ saisies|length }}</span>
+  </div>
+  <div class="table-responsive">
+  <table class="table table-sm mb-0 align-middle">
+    <thead class="table-light">
+      <tr><th style="width:2rem"><input class="form-check-input" type="checkbox" onclick="document.querySelectorAll('.case-{{ activite.pk }}').forEach(c => c.checked = this.checked)"></th>
+        <th>Saisie</th><th>Avant</th><th>Proposé</th><th>Par</th><th>Soumise le</th><th class="text-end">Décision</th></tr>
+    </thead>
+    <tbody>
+    {% for s, libelle in saisies %}
+      <tr>
+        <td><input class="form-check-input case-{{ activite.pk }}" type="checkbox" name="saisie" value="{{ s.pk }}" form="lot"></td>
+        <td class="small">{{ libelle }}
+          {% if s.commentaire_auteur %}<div class="text-muted">Motif : {{ s.commentaire_auteur }}</div>{% endif %}</td>
+        <td class="small text-muted">{{ s.ancienne_valeur|valeur_saisie:s.champ|truncatechars:80 }}</td>
+        <td class="small fw-semibold">{{ s.nouvelle_valeur|valeur_saisie:s.champ|truncatechars:80 }}</td>
+        <td class="small">{{ s.auteur }}</td>
+        <td class="small">{{ s.date_soumission|date:"d/m/Y H:i" }}</td>
+        <td class="text-end" style="min-width:22rem">
+          <form method="post" class="d-inline">{% csrf_token %}
+            <input type="hidden" name="action" value="valider"><input type="hidden" name="id" value="{{ s.pk }}">
+            <button class="btn btn-sm btn-success">Valider</button>
+          </form>
+          <form method="post" class="d-inline-flex gap-1 ms-1">{% csrf_token %}
+            <input type="hidden" name="action" value="renvoyer"><input type="hidden" name="id" value="{{ s.pk }}">
+            <input class="form-control form-control-sm" name="commentaire" placeholder="Commentaire (obligatoire)" required>
+            <button class="btn btn-sm btn-outline-danger">Renvoyer</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endfor %}
+
+<div class="position-sticky bottom-0 bg-white border rounded p-2 text-end shadow-sm">
+  <button class="btn btn-success" form="lot">Valider la sélection</button>
+</div>
+{% endif %}
+{% endblock %}

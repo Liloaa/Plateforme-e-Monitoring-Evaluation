@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titre %}Importer les RMA{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'rma' %}">← RMA</a></nav>
+<h1 class="h3 mb-1">Importer les RMA</h1>
+<p class="text-muted small mb-3">Export DHIS2 enregistré en Excel, avec les feuilles « RMA Comm » et/ou « RMA CSB ». Le fichier est d'abord <strong>contrôlé</strong> sans rien changer (environ 1 minute), puis vous <strong>confirmez</strong>. Les mois présents dans le fichier remplacent ceux déjà dans e-M&amp;E.</p>
+{% include "imports/_executeur.html" %}
+<div class="card mb-4" style="max-width: 44rem"><div class="card-body">
+  <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+    <div class="mb-3">{{ form.fichier.label_tag }}{{ form.fichier }}{% for e in form.fichier.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}</div>
+    <div class="text-end"><button class="btn btn-primary">Contrôler le fichier</button></div>
+  </form>
+</div></div>
+<h2 class="h6">Derniers contrôles et imports RMA</h2>
+{% include "imports/_liste_taches.html" with taches=recentes %}
+{% endblock %}

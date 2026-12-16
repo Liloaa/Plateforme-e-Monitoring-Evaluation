@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load eme %}
+{% block titre %}GC7 {{ l.code }}{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'budget' %}">← Budget GC7</a></nav>
+<h1 class="h4 mb-1">Ligne GC7 {{ l.code }}</h1>
+<p class="text-muted mb-3">{{ l.libelle }}</p>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Budget réduit</div><div class="fs-5">{{ l.budget_reduit|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Cumul GC7</div><div class="fs-5">{{ cumul|montant }}</div><div class="small text-muted">Restant {{ l.restant|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Activité</div>
+    {% if l.activite %}<div class="fs-5"><a href="{% url 'fiche_activite' l.activite.code_tom2pro %}">{{ l.activite.code_tom2pro }}</a></div><div class="small text-muted">Réalisé e-M&amp;E : {{ l.activite.realisation_cumulee|montant }}</div>
+    {% else %}<div class="text-muted">Aucune</div>{% endif %}
+    {% if l.note_rattachement %}<div class="small text-muted">{{ l.note_rattachement }}</div>{% endif %}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100 {% if a_expliquer %}border-warning{% endif %}"><div class="card-body py-2"><div class="small text-muted">Écart e-M&amp;E − GC7</div><div class="fs-5">{% if ecart is not None %}{{ ecart|montant }}{% else %}–{% endif %}</div>{% if a_expliquer %}<span class="badge text-bg-warning">À expliquer</span>{% endif %}</div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <form method="post" novalidate>{% csrf_token %}
+      <div class="card mb-3"><div class="card-header bg-white"><strong>Réalisations par période</strong> <span class="small text-muted">— {% if modifiable %}correction manuelle possible ; le prochain import GC7 la remplacera{% else %}lecture seule{% endif %}</span></div>
+        <table class="table table-sm align-middle mb-0">
+          {% for champ, r in lignes_periodes %}
+          <tr><td>{{ champ.label }}</td>
+            <td style="width:14rem">{% if modifiable %}{{ champ }}{% for e in champ.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}{% else %}<div class="text-end">{{ r.montant|default:0|montant }}</div>{% endif %}</td>
+            <td class="small text-muted" style="width:12rem">{% if r.source == "saisie" %}<span class="text-warning-emphasis">Corrigé par {{ r.saisi_par }}</span>{% elif r %}Import GC7{% endif %}</td></tr>
+          {% empty %}<tr><td class="text-muted">Aucune période : importez un fichier GC7 ou créez les périodes dans Paramétrage.</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      <div class="card mb-3"><div class="card-body">
+        <div class="mb-3">{{ form.explication_ecart_periode.label_tag }}{% if modifiable %}{{ form.explication_ecart_periode }}{% else %}<p class="small">{{ l.explication_ecart_periode|default:"—" }}</p>{% endif %}</div>
+        <div>{{ form.explication_ecart_cumul.label_tag }}{% if modifiable %}{{ form.explication_ecart_cumul }}<div class="form-text">Obligatoire dès que l'écart dépasse {{ seuil }} USD (ex. dépenses de juillet pas encore passées en comptabilité).</div>{% else %}<p class="small">{{ l.explication_ecart_cumul|default:"—" }}</p>{% endif %}</div>
+      </div></div>
+      {% if modifiable %}<div class="text-end"><button class="btn btn-primary">Enregistrer</button></div>{% endif %}
+    </form>
+  </div>
+  <div class="col-lg-5">
+    {% if est_admin %}
+    <div class="card mb-3"><div class="card-header bg-white"><strong>Activité reliée</strong></div><div class="card-body">
+      <form method="post" class="d-flex gap-2">{% csrf_token %}<input type="hidden" name="action" value="rattacher">
+        <input class="form-control" name="activite" value="{{ l.activite.code_tom2pro|default:'' }}" placeholder="Code de l'activité (ex. H225)">
+        <button class="btn btn-outline-primary">Relier</button></form>
+      <div class="form-text">Laisser vide puis « Relier » pour retirer le rattachement.</div>
+    </div></div>
+    {% endif %}
+    <div class="card"><div class="card-header bg-white"><strong>Historique des montants</strong></div>
+      <ul class="list-group list-group-flush small">
+      {% for h in historique %}<li class="list-group-item">{{ h.history_date|date:"d/m/Y H:i" }} · {{ h.periode }} : {{ h.montant|montant }} ({{ h.get_source_display }}{% if h.history_user %}, {{ h.history_user }}{% endif %})</li>
+      {% empty %}<li class="list-group-item text-muted">Aucun historique.</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

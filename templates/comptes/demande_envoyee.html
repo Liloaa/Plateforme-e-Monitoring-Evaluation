@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titre %}Demande envoyée{% endblock %}
+{% block contenu %}
+<div class="row justify-content-center mt-5"><div class="col-md-6 col-lg-5">
+  <div class="card shadow-sm"><div class="card-body p-4">
+    <h1 class="h4">Demande envoyée</h1>
+    <p>L'administrateur a été prévenu. Vous recevrez la réponse à <strong>{{ email }}</strong>.</p>
+    <p>Si la demande est acceptée, votre identifiant de connexion sera <strong>{{ identifiant }}</strong>
+      (prénom.nom) — il vous sera confirmé dans l'e-mail, avec un mot de passe temporaire.</p>
+    <a href="{% url 'login' %}">← Retour à la connexion</a>
+  </div></div>
+</div></div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{# Frise chronologique des recommandations (recommandations/frise.py). #}
+{% load l10n %}<style>.frise a, .frise a text { text-decoration: none; } .frise a:hover circle, .frise a:focus circle { stroke: #191919; }</style>
+<div class="card mb-3"><div class="card-header bg-white d-flex flex-wrap justify-content-between gap-2">
+  <strong>Frise chronologique des échéances</strong>
+  <span class="small text-muted d-flex flex-wrap gap-3">
+    {% for l in frise.legende %}<span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="6" fill="{{ l.fond }}"/></svg> {{ l.libelle }}</span>{% endfor %}
+  </span>
+</div><div class="card-body">
+  <div class="table-responsive">{% localize off %}
+  <svg class="frise" viewBox="0 0 {{ frise.largeur }} {{ frise.hauteur }}" width="100%" style="min-width: 700px; font-family: system-ui, sans-serif"
+       role="img" aria-label="Frise chronologique des échéances des recommandations, par axe">
+    {% for l in frise.lignes %}{% if l.paire %}<rect x="0" y="{{ l.y }}" width="{{ frise.largeur }}" height="{{ l.hauteur }}" fill="#f6f7f9"/>{% endif %}{% endfor %}
+    {% for g in frise.graduations %}
+      <line x1="{{ g.x }}" y1="22" x2="{{ g.x }}" y2="{{ frise.hauteur }}" stroke="#e3e6ea"/>
+      <text x="{{ g.x_texte }}" y="14" font-size="11" fill="#6c757d" text-anchor="middle">{{ g.texte }}</text>
+    {% endfor %}
+    <line x1="{{ frise.aujourdhui.x }}" y1="20" x2="{{ frise.aujourdhui.x }}" y2="{{ frise.hauteur }}" stroke="#191919" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <text x="{{ frise.aujourdhui.x }}" y="31" font-size="10" fill="#191919" text-anchor="middle">aujourd'hui</text>
+    {% for l in frise.lignes %}
+      <text x="8" y="{{ l.y_texte }}" font-size="12" fill="#191919"><title>{{ l.axe }} — {{ l.nb }} recommandation{{ l.nb|pluralize }}</title>{{ l.court }}</text>
+      {% for r in l.ronds %}
+      <a href="{{ r.lien }}"><title>{{ r.bulle }}</title>
+        <circle cx="{{ r.x }}" cy="{{ r.y }}" r="{{ frise.rayon }}" fill="{{ r.fond }}" stroke="#fff" stroke-width="2"/>
+        <text x="{{ r.x }}" y="{{ r.y_texte }}" font-size="{{ r.taille }}" font-weight="600" fill="{{ r.texte }}" text-anchor="middle">{{ r.numero }}</text>
+      </a>
+      {% endfor %}
+    {% endfor %}
+  </svg>{% endlocalize %}
+  </div>
+  <p class="small text-muted mt-2 mb-0">Chaque rond est une recommandation (son numéro), placée à sa date indicative — ou à sa date de clôture si elle est réalisée. Survoler un rond donne le détail ; cliquer ouvre la fiche.
+  {% if frise.sans_date %}Sans échéance : {% for s in frise.sans_date %}<a href="{{ s.lien }}">N°{{ s.numero }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+</div></div>

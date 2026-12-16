@@ -1,0 +1,63 @@
+# e-M&E avec Docker : base PostgreSQL + site web + traitement des tâches de fond.
+#   1. cp .env.docker.exemple .env.docker   (puis modifier les mots de passe)
+#   2. docker compose up -d --build
+#   3. docker compose exec web python manage.py createsuperuser
+#   4. ouvrir http://localhost:8000
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: .env.docker   # POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD : les mêmes que pour l'application
+    environment:
+      TZ: Indian/Antananarivo
+    volumes:
+      - donnees_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    image: eme:latest
+    pull_policy: build      # image construite ici, jamais téléchargée
+    restart: unless-stopped
+    command: ["web"]
+    env_file: .env.docker
+    environment:
+      EME_DB_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${EME_PORT:-8000}:8000"
+    volumes:
+      - fichiers_deposes:/app/media
+      - ./donnees_test:/app/donnees_test:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/compte/connexion/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  taches:
+    image: eme:latest
+    pull_policy: never      # réutilise l'image construite pour « web »
+    restart: unless-stopped
+    command: ["taches"]
+    env_file: .env.docker
+    environment:
+      EME_DB_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+    volumes:
+      - fichiers_deposes:/app/media
+
+volumes:
+  donnees_postgres:
+  fichiers_deposes:

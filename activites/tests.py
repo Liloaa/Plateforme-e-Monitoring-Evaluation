@@ -139,3 +139,15 @@ class SaisieRealisationTests(BaseActivite):
         services.enregistrer_realisation(self.resp, self.tache(7), date(2026, 1, 15), aujourd_hui=AUJOURD_HUI)
         res = services.enregistrer_realisation(self.resp, self.tache(2), date(2026, 2, 1), aujourd_hui=AUJOURD_HUI)
         self.assertTrue(res["recul"])
+
+
+class ExplicationTests(BaseActivite):
+    def test_etape_determinante_retard_et_sautees(self):
+        t1 = self.tache(1)
+        t1.date_prevue = date(2026, 7, 2)
+        t1.save()
+        self.dater(6, date(2026, 3, 1))
+        ex = services.explication(self.activite, aujourd_hui=AUJOURD_HUI)
+        self.assertEqual(ex["determinante"].etape.ordre, 6)
+        self.assertEqual([(t.etape.ordre, j) for t, j in ex["en_retard"]], [(1, 161)])
+        self.assertEqual([t.etape.ordre for t in ex["sautees"]], [1, 2, 3, 4, 5])

@@ -4,7 +4,7 @@ from django.db import models
 
 class ZoneAdmin(models.Model):
     NIVEAUX = [(0, "Pays"), (1, "Région"), (2, "District"), (3, "Commune"), (4, "Fokontany")]
-    pcode = models.CharField(max_length=12, unique=True)
+    pcode = models.CharField(max_length=20, unique=True)  # fokontany : 13 caractères (cahier des charges : 20)
     niveau = models.PositiveSmallIntegerField(choices=NIVEAUX)
     nom = models.CharField(max_length=150)
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="enfants")
@@ -32,11 +32,14 @@ class RapportRMA(models.Model):
     NIVEAUX = [("communautaire", "Communautaire"), ("csb", "Formation sanitaire")]
     niveau = models.CharField(max_length=15, choices=NIVEAUX)
     uid_source = models.CharField(max_length=20)
-    nom_structure = models.CharField(max_length=150)
+    nom_structure = models.CharField(max_length=150)  # fokontany (communautaire) ou formation sanitaire
+    commune = models.CharField(max_length=150, blank=True)  # nom tel que dans le fichier
+    rattachement = models.CharField(max_length=150, blank=True)  # CSB de rattachement (communautaire)
     type_structure = models.CharField(max_length=10, blank=True)  # CSB, FSBP
     periode = models.CharField(max_length=6)  # AAAAMM
     # La région n'est jamais stockée : elle se déduit du district (RG11).
     district = models.ForeignKey(ZoneAdmin, on_delete=models.PROTECT, related_name="rapports_rma")
+    # Commune du découpage officiel quand le nom du fichier a été reconnu (sinon vide).
     zone = models.ForeignKey(ZoneAdmin, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     attendu = models.PositiveSmallIntegerField()
     recu = models.PositiveSmallIntegerField()

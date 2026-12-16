@@ -113,7 +113,8 @@ class Parametre(models.Model):
     """Paramètres modifiables par l'admin (feuille Calcul + règles RG6, RG7, RG9)."""
     SEUIL_ECARTS = "seuil_ecarts"          # RG6, en pourcentage
     DELAI_ATTENTE_ALERTE = "delai_attente"  # RG9, en jours
-    DEFAUTS = {SEUIL_ECARTS: "100", DELAI_ATTENTE_ALERTE: "7"}
+    VUE_PUBLIQUE = "vue_publique"  # "1" : tableau de bord public visible sans compte
+    DEFAUTS = {SEUIL_ECARTS: "100", DELAI_ATTENTE_ALERTE: "7", VUE_PUBLIQUE: "0"}
 
     programme = models.ForeignKey(Programme, on_delete=models.CASCADE, related_name="parametres")
     cle = models.CharField(max_length=50)

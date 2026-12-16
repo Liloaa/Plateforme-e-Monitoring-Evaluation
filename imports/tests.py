@@ -78,3 +78,17 @@ class RecettePlanSuiviTests(TestCase):
         self.assertTrue(rapport.get("simulation"))
         self.assertEqual(Activite.objects.count(), 0)
         self.assertNotEqual(avant, 0)
+
+
+class NettoyageTests(TestCase):
+    def test_nan_devient_vide(self):
+        from .lecteurs import texte
+        self.assertEqual(texte("nan"), "")
+        self.assertEqual(texte(" NaN "), "")
+        self.assertEqual(texte("  Antananarivo   et  Toliara "), "Antananarivo et Toliara")
+
+    @skipUnless(FICHIER.exists(), "Fichier de recette absent")
+    def test_aucun_nan_apres_import(self):
+        importer_listes_taches(FICHIER)
+        importer_plan_suivi(FICHIER)
+        self.assertFalse(Activite.objects.filter(details__iexact="nan").exists())

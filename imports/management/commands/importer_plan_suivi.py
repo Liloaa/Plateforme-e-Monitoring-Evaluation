@@ -1,6 +1,7 @@
 """python manage.py importer_plan_suivi chemin/Plan-Suivi-SRPS-CS7.xlsx [--simuler]"""
 from django.core.management.base import BaseCommand, CommandError
 
+from imports.lecteurs import FormatInvalide
 from imports.services import ImportRefuse, importer_plan_suivi
 
 
@@ -14,7 +15,7 @@ class Command(BaseCommand):
     def handle(self, fichier, simuler, **_):
         try:
             rapport = importer_plan_suivi(fichier, simuler=simuler)
-        except ImportRefuse as e:
+        except (ImportRefuse, FormatInvalide) as e:
             raise CommandError(str(e))
         for err in rapport["erreurs"]:
             self.stdout.write(self.style.ERROR(f"{err['feuille']} ligne {err['ligne']} : {err['message']}"))

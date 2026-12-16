@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block contenu %}
+{# Écran React : le menu, la connexion et les droits restent gérés par Django ; React affiche le contenu. #}
+<div id="racine-react" data-page="{{ page }}" {% for cle, valeur in donnees.items %}data-{{ cle }}="{{ valeur }}" {% endfor %}>
+  <div class="d-flex align-items-center gap-2 text-muted py-5 justify-content-center">
+    <div class="spinner-border spinner-border-sm" role="status"></div> Chargement…
+  </div>
+</div>
+<noscript><div class="alert alert-warning">Cet écran a besoin de JavaScript.{% if secours %} <a href="{{ secours }}">Version sans JavaScript</a>.{% endif %}</div></noscript>
+<style>.tdb-chiffres td.text-end, .tdb-chiffres th.text-end { white-space: nowrap; } .tdb-chiffres th { font-size: .85rem; }
+  .carte-bulle { position: absolute; pointer-events: none; background: #fff; border: 1px solid #ced4da; border-radius: .375rem;
+    padding: .4rem .6rem; font-size: .85rem; box-shadow: 0 .25rem .75rem rgba(0,0,0,.12); z-index: 10; white-space: nowrap; }
+  .gantt-grille th, .gantt-grille td { font-size: .78rem; }
+  .gantt-grille td.p-1 { min-width: 4.6rem; white-space: nowrap; }
+  .gantt-activite { position: sticky; left: 0; background: #fff; min-width: 15rem; max-width: 18rem; z-index: 1; }
+  thead .gantt-activite { background: var(--bs-table-bg, #f8f9fa); }
+  .gantt-case { display: inline-flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.1rem;
+    border: 1px solid #ced4da; border-radius: 3px; font-size: .7rem; }
+  @media print { .gantt-grille td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }</style>
+<script type="module" src="{% static 'frontend/app.js' %}"></script>
+{% endblock %}

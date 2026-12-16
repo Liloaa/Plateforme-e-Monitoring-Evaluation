@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block titre %}{% if creation %}Nouvelle activité{% else %}Modifier {{ a.code_tom2pro }}{% endif %}{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'gestion_activites' %}">← Gestion des activités</a></nav>
+<h1 class="h3 mb-3">{% if creation %}Nouvelle activité{% else %}Modifier l'activité {{ a.code_tom2pro }}{% endif %}</h1>
+{% if not creation and a.archivee %}<div class="alert alert-secondary py-2">Cette activité est archivée.</div>{% endif %}
+
+<form method="post" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <div class="card mb-3"><div class="card-header bg-white"><strong>Identification</strong></div><div class="card-body row g-3">
+        {% for f in form %}{% if f.name in "programme code_tom2pro code_activite" %}
+          <div class="col-md-4">{{ f.label_tag }}{{ f }}{% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}{% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+        {% endif %}{% endfor %}
+        <div class="col-12">{{ form.intitule.label_tag }}{{ form.intitule }}{% for e in form.intitule.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+      </div></div>
+      <div class="card"><div class="card-header bg-white"><strong>Classement et responsabilités</strong></div><div class="card-body row g-3">
+        {% for f in form %}{% if f.name in "intervention element_cout type responsable_pr entite_agmo entite_sr" %}
+          <div class="col-md-6">{{ f.label_tag }}{{ f }}
+            {% if f.name == "type" and type_bloque %}<div class="form-text text-warning">Des tâches ont déjà des dates : le type ne peut plus changer.</div>
+            {% elif f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}
+            {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+        {% endif %}{% endfor %}
+      </div></div>
+      <div class="card mt-3"><div class="card-header bg-white"><strong>Localisation</strong></div><div class="card-body">
+        <input type="search" class="form-control form-control-sm mb-2" id="filtre-zones" placeholder="Rechercher une région, un district ou une commune…">
+        {{ form.zones }}
+        <div class="form-text">{{ form.zones.help_text }}</div>
+        <div class="small mt-1" id="zones-choisies"></div>
+        {% for e in form.zones.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+      </div></div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card mb-3"><div class="card-header bg-white"><strong>Budget et indicateur</strong></div><div class="card-body row g-3">
+        {% for f in form %}{% if f.name in "budget_pluriannuel cible indicateur_processus" %}
+          <div class="col-12">{{ f.label_tag }}{{ f }}{% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+        {% endif %}{% endfor %}
+        {% if creation %}<p class="small text-muted mb-0">La réalisation cumulée, le forecast et le résultat se saisissent ensuite dans la fiche de l'activité.</p>
+        {% else %}<p class="small text-muted mb-0">Chaque modification est gardée dans l'historique de l'activité.</p>{% endif %}
+      </div></div>
+      <div class="d-flex gap-2 justify-content-end">
+        <a class="btn btn-outline-secondary" href="{% if creation or a.archivee %}{% url 'gestion_activites' %}{% else %}{% url 'fiche_activite' a.code_tom2pro %}{% endif %}">Annuler</a>
+        <button class="btn btn-primary">{% if creation %}Créer l'activité{% else %}Enregistrer{% endif %}</button>
+      </div>
+    </div>
+  </div>
+</form>
+<script>
+  // Filtre de la liste des zones (environ 1 800 lignes) et rappel des zones choisies.
+  (function () {
+    const liste = document.querySelector("select[data-filtrable]"), filtre = document.getElementById("filtre-zones"),
+          choisies = document.getElementById("zones-choisies");
+    if (!liste) return;
+    const sansAccent = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const textes = [...liste.options].map(o => sansAccent(o.text));
+    filtre.addEventListener("input", () => {
+      const q = sansAccent(filtre.value.trim());
+      [...liste.options].forEach((o, i) => { o.hidden = q && !textes[i].includes(q) && !o.selected; });
+    });
+    const rappel = () => {
+      const s = [...liste.selectedOptions].map(o => o.text.trim());
+      choisies.textContent = s.length ? "Choisi : " + s.join(" ; ") : "Aucune zone : activité non localisée.";
+    };
+    liste.addEventListener("change", rappel); rappel();
+  })();
+</script>
+{% endblock %}

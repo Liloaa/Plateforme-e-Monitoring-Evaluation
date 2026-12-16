@@ -1,0 +1,11 @@
+{% comment %}Filtre à choix multiples (cahier des charges, ch. 6), sans JavaScript : liste de cases à cocher dans un <details>.
+   Paramètres : nom, titre (ex. « Tous les modules »), options [(valeur, libellé)], choisis [valeurs].{% endcomment %}
+<details class="filtre-multiple" data-titre="{{ titre }}" data-court="{{ titre_court }}">
+  <summary class="form-select text-truncate">{% if choisis %}{% if choisis|length == 1 %}{% for v, l in options %}{% if v|stringformat:"s" in choisis %}{{ l|truncatechars:40 }}{% endif %}{% endfor %}{% else %}{{ titre_court }} ({{ choisis|length }}){% endif %}{% else %}{{ titre }}{% endif %}</summary>
+  <div class="filtre-multiple-liste">
+    {% for v, l in options %}
+      <label class="form-check small"><input class="form-check-input" type="checkbox" name="{{ nom }}" value="{{ v }}" {% if v|stringformat:"s" in choisis %}checked{% endif %}>
+        <span class="form-check-label">{{ l }}</span></label>
+    {% empty %}<span class="small text-muted">Aucun choix.</span>{% endfor %}
+  </div>
+</details>

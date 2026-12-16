@@ -1,0 +1,6 @@
+{% if not actif %}
+<div class="alert alert-warning small py-2">
+  <strong>Le traitement des tâches ne tourne pas.</strong> La demande est enregistrée et partira dès qu'il sera lancé :
+  <code>python manage.py executer_taches</code> (dans un autre terminal ; sur le serveur, c'est un service permanent).
+</div>
+{% endif %}

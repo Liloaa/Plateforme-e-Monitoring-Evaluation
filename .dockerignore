@@ -1,0 +1,15 @@
+.git
+venv
+.venv
+__pycache__
+*.pyc
+db.sqlite3
+media
+staticfiles
+.env
+.env.docker
+donnees_test/*.xlsx
+donnees_test/*.xls
+
+frontend/node_modules
+sauvegardes/

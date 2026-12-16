@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% load eme static %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block contenu %}
+<style>.tdb-chiffres td.text-end, .tdb-chiffres th.text-end { white-space: nowrap; } .tdb-chiffres th { font-size: .85rem; }</style>
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Tableau de bord technico-financier — SRPS CS7</h1>
+    <p class="text-muted small mb-0">Remplace les feuilles Dashboard, Statut et Forecast Cloture. Montants en USD. Version sans JavaScript — <a href="{% url 'tableau_de_bord' %}">version interactive</a>.</p>
+  </div>
+  {% include "_exports.html" with url_export="export_tableau_de_bord" %}
+</div>
+
+{% if en_attente %}
+<div class="alert alert-warning py-2">
+  Chiffres à jour, dont <strong>{{ en_attente }} saisie{{ en_attente|pluralize }} en attente de validation</strong> par les Responsables UCP.
+</div>
+{% endif %}
+
+<form class="row g-2 mb-3" method="get">
+  {% for cle, options in choix.items %}{% if cle != "district" or options %}
+  <div class="col-md">
+    <select class="form-select" name="{{ cle }}" onchange="this.form.submit()">
+      <option value="">{% if cle == "module" %}Tous les modules{% elif cle == "groupe" %}Tous les groupes de coût{% elif cle == "agmo" %}Toutes les AGMO{% elif cle == "region" %}Toutes les régions{% elif cle == "district" %}Tous les districts{% elif cle == "couleur" %}Toutes les couleurs{% else %}Tous les responsables{% endif %}</option>
+      {% for v, l in options %}<option value="{{ v }}" {% if params|cle:cle == v %}selected{% endif %}>{{ l|truncatechars:60 }}</option>{% endfor %}
+    </select>
+  </div>
+  {% endif %}{% endfor %}
+  {% if filtres_actifs %}<div class="col-12"><a class="small" href="?">Réinitialiser les filtres</a></div>{% endif %}
+</form>
+
+<h2 class="h6 text-uppercase text-muted mb-2">Synthèse</h2>
+<div class="row g-3 mb-2">
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Budget pluriannuel</div><div class="valeur">{{ t.budget_pluriannuel|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Réalisation cumulée</div><div class="valeur">{{ t.realisation_cumulee|montant }}</div>{% if t.cumul_gc7 is not None %}<div class="small text-muted">GC7 (comptabilité) : <a href="{% url 'budget' %}">{{ t.cumul_gc7|montant }}</a></div>{% endif %}</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">% Absorption</div><div class="valeur text-{{ t.taux_absorption|couleur_absorption }}">{{ t.taux_absorption|pourcent:2 }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Budget restant</div><div class="valeur">{{ t.budget_restant|montant }}</div></div></div></div>
+</div>
+<div class="row g-3 mb-2">
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Activités</div><div class="valeur">{{ t.nombre_activites }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Terminées</div><div class="valeur text-success">{{ t.terminees }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Abandonnées</div><div class="valeur">{{ t.abandonnees }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Restantes</div><div class="valeur">{{ t.restantes }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre h-100" title="(Terminées + Abandonnées) / Activités — « % réalisation physique » d'Excel"><div class="card-body py-2"><div class="small text-muted">% Clôture <span class="text-muted">(Excel)</span></div><div class="valeur text-{{ t.taux_cloture|couleur_taux }}">{{ t.taux_cloture|pourcent:2 }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre h-100" title="% Clôture × % Absorption, formule d'Excel"><div class="card-body py-2"><div class="small text-muted">Performance SRPS CS7</div><div class="valeur">{{ t.performance|pourcent:2 }}</div></div></div></div>
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Réalisation prévisionnelle (clôture)</div><div class="valeur">{{ t.realisation_previsionnelle|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">% Absorption prévisionnelle</div><div class="valeur">{{ t.absorption_previsionnelle|pourcent:2 }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Reliquat (réaffectable)</div><div class="valeur">{{ t.reliquat|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100" title="Σ (résultat / cible) × budget de l'activité / budget, sur les activités dont le résultat est renseigné (cahier des charges)"><div class="card-body py-2"><div class="small text-muted">Réalisation physique pondérée</div><div class="valeur text-{{ t.taux_pondere|couleur_taux }}">{{ t.taux_pondere|pourcent }}</div><div class="small text-muted">{{ t.non_renseignes }} activité{{ t.non_renseignes|pluralize }} sans résultat saisi</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+    <h2 class="h6 mb-1">Activités par statut</h2>
+    <div style="height: 240px"><canvas id="rep-statuts" role="img" aria-label="Répartition des activités par statut"></canvas></div>
+  </div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+    <h2 class="h6 mb-1">Budget pluriannuel par module (USD)</h2>
+    <div style="height: 240px"><canvas id="rep-modules" role="img" aria-label="Répartition du budget par module"></canvas></div>
+  </div></div></div>
+</div>
+<p class="small text-muted mb-3">Règle d'affichage : 5 éléments ou moins en graphique circulaire, plus de 5 en histogramme.</p>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <h2 class="h6 mb-1">Absorption budgétaire et taux de clôture par module (%)</h2>
+    <p class="small text-muted mb-2">Taux de clôture = activités terminées ou abandonnées / activités du module.</p>
+    <div style="height: 340px"><canvas id="graphique-modules" aria-label="Graphique : absorption et clôture par module" role="img"></canvas></div>
+  </div>
+</div>
+
+<ul class="nav nav-tabs" role="tablist">
+  {% for tab in tableaux %}
+  <li class="nav-item"><button class="nav-link {% if forloop.first %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#axe-{{ tab.cle }}" type="button">Par {{ tab.titre|lower }}</button></li>
+  {% endfor %}
+</ul>
+<div class="tab-content card border-top-0 rounded-top-0 mb-4">
+  {% for tab in tableaux %}
+  <div class="tab-pane fade {% if forloop.first %}show active{% endif %} p-3" id="axe-{{ tab.cle }}">
+    <h3 class="h6">Technico-financier et forecast</h3>
+    <div class="table-responsive mb-4">
+    <table class="table table-sm table-hover align-middle tdb-chiffres">
+      <thead class="table-light"><tr>
+        <th>{{ tab.titre }}</th><th class="text-end">Budget</th><th class="text-end">Réalisation</th><th class="text-end">% Absorption</th>
+        <th class="text-end">Restant</th><th class="text-end">Activités</th><th class="text-end">Clôturées</th><th class="text-end">% Clôture</th>
+        <th class="text-end">Restantes</th><th class="text-end">Performance</th>
+        <th class="text-end" title="Σ (résultat / cible) × budget de l'activité / budget du groupe, sur les activités dont le résultat est saisi">Réal. physique pondérée</th>
+        <th class="text-end">Réal. prévisionnelle</th><th class="text-end">Reliquat</th><th></th>
+      </tr></thead>
+      <tbody>
+      {% for l in tab.lignes %}
+        <tr>
+          <td class="small"><a href="{{ l.lien_filtre }}" title="Filtrer le tableau de bord">{{ l.libelle|truncatechars:55 }}</a></td>
+          <td class="text-end">{{ l.ind.budget_pluriannuel|montant }}</td>
+          <td class="text-end">{{ l.ind.realisation_cumulee|montant }}</td>
+          <td class="text-end"><span class="badge text-bg-{{ l.ind.taux_absorption|couleur_absorption }}">{{ l.ind.taux_absorption|pourcent:2 }}</span></td>
+          <td class="text-end {% if l.ind.budget_restant < 0 %}text-danger{% endif %}">{{ l.ind.budget_restant|montant }}</td>
+          <td class="text-end">{{ l.ind.nombre_activites }}</td>
+          <td class="text-end">{{ l.ind.cloturees }}</td>
+          <td class="text-end">{{ l.ind.taux_cloture|pourcent:2 }}</td>
+          <td class="text-end">{{ l.ind.restantes }}</td>
+          <td class="text-end">{{ l.ind.performance|pourcent:2 }}</td>
+          <td class="text-end">{% if l.ind.taux_pondere is None %}<span class="text-muted small" title="Aucun résultat saisi">—</span>{% else %}<span class="badge text-bg-{{ l.ind.taux_pondere|couleur_taux }}">{{ l.ind.taux_pondere|pourcent:1 }}</span>{% endif %}
+            <div class="small text-muted">{{ l.ind.nb_physique }}/{{ l.ind.nombre_activites }} saisis</div></td>
+          <td class="text-end">{{ l.ind.realisation_previsionnelle|montant }}</td>
+          <td class="text-end">{{ l.ind.reliquat|montant }}</td>
+          <td class="text-end small"><a href="{{ l.lien_liste }}">Voir les activités →</a></td>
+        </tr>
+      {% endfor %}
+      <tr class="table-light fw-semibold">
+        <td>Total général</td>
+        <td class="text-end">{{ t.budget_pluriannuel|montant }}</td><td class="text-end">{{ t.realisation_cumulee|montant }}</td>
+        <td class="text-end">{{ t.taux_absorption|pourcent:2 }}</td><td class="text-end">{{ t.budget_restant|montant }}</td>
+        <td class="text-end">{{ t.nombre_activites }}</td><td class="text-end">{{ t.cloturees }}</td><td class="text-end">{{ t.taux_cloture|pourcent:2 }}</td>
+        <td class="text-end">{{ t.restantes }}</td><td class="text-end">{{ t.performance|pourcent:2 }}</td>
+        <td class="text-end">{% if t.taux_pondere is not None %}<span class="badge text-bg-{{ t.taux_pondere|couleur_taux }}">{{ t.taux_pondere|pourcent:1 }}</span>{% endif %}</td>
+        <td class="text-end">{{ t.realisation_previsionnelle|montant }}</td><td class="text-end">{{ t.reliquat|montant }}</td><td></td>
+      </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 class="h6">Statut des activités</h3>
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light"><tr>
+        <th>{{ tab.titre }}</th>
+        {% for c, lib in statuts %}<th class="text-end"><span class="badge text-bg-{{ c|couleur_statut }}">{{ lib }}</span></th>{% endfor %}
+        <th class="text-end">Total</th><th class="text-end">Contrôle</th>
+      </tr></thead>
+      <tbody>
+      {% for l in tab.lignes %}
+        <tr>
+          <td class="small">{{ l.libelle|truncatechars:55 }}</td>
+          {% for n in l.statuts %}<td class="text-end {% if not n %}text-muted{% endif %}">{{ n }}</td>{% endfor %}
+          <td class="text-end fw-semibold">{{ l.ind.nombre_activites }}</td>
+          <td class="text-end">{% if l.controle_ok or l.ind.controle_ok %}<span class="text-success">✓ OK</span>{% else %}<span class="text-danger">✗ Écart</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<p class="small text-muted">« % Clôture » et « Performance SRPS CS7 » reprennent les formules du fichier Excel : les activités abandonnées y comptent comme clôturées. Couleurs : rouge &lt; 30 %, jaune 30–60 %, bleu 60–95 %, vert &gt; 95 % ; absorption &gt; 100 % en rouge.</p>
+
+<script src="{% static 'vendor/chartjs/chart.umd.js' %}"></script>
+<script src="{% static 'js/graphiques.js' %}"></script>
+<script>
+(function () {
+  const r = {{ repartitions_json|safe }};
+  graphiqueRepartition(document.getElementById("rep-statuts"), r.statuts.libelles, r.statuts.valeurs, { unite: "activités" });
+  graphiqueRepartition(document.getElementById("rep-modules"), r.modules.libelles, r.modules.valeurs, { unite: "USD" });
+})();
+</script>
+<script>
+(function () {
+  const d = {{ graphique_json|safe }};
+  const couleurs = { absorption: "#257de0", cloture: "#f47230" };
+  // Libellés directs au bout des barres (pas de nombre caché dans la couleur seule).
+  const etiquettes = {
+    id: "etiquettes",
+    afterDatasetsDraw(chart) {
+      const ctx = chart.ctx;
+      ctx.save();
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillStyle = "#191919";
+      ctx.textBaseline = "middle";
+      chart.data.datasets.forEach((ds, i) => {
+        chart.getDatasetMeta(i).data.forEach((bar, j) => {
+          ctx.fillText(ds.data[j].toLocaleString("fr-FR") + " %", bar.x + 6, bar.y);
+        });
+      });
+      ctx.restore();
+    },
+  };
+  new Chart(document.getElementById("graphique-modules"), {
+    type: "bar",
+    data: {
+      labels: d.libelles.map(l => l.length > 45 ? l.slice(0, 44) + "…" : l),
+      datasets: [
+        { label: "% Absorption", data: d.absorption, backgroundColor: couleurs.absorption, borderRadius: 4, barPercentage: 0.8, categoryPercentage: 0.7 },
+        { label: "% Clôture", data: d.cloture, backgroundColor: couleurs.cloture, borderRadius: 4, barPercentage: 0.8, categoryPercentage: 0.7 },
+      ],
+    },
+    options: {
+      indexAxis: "y",
+      maintainAspectRatio: false,
+      layout: { padding: { right: 48 } },
+      scales: {
+        x: { min: 0, suggestedMax: 100, grid: { color: "#eeeeee" }, ticks: { color: "#666666", callback: v => v + " %" } },
+        y: { grid: { display: false }, ticks: { color: "#191919" } },
+      },
+      plugins: {
+        legend: { position: "top", align: "start", labels: { color: "#191919", boxWidth: 12 } },
+        tooltip: { callbacks: { label: c => `${c.dataset.label} : ${c.parsed.x.toLocaleString("fr-FR")} %` } },
+      },
+    },
+    plugins: [etiquettes],
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titre %}Paramètres{% endblock %}
+{% block contenu %}
+{% include "parametrage/_menu.html" %}
+<h1 class="h3 mb-1">Paramètres</h1>
+<p class="text-muted small mb-3">Valeurs utilisées par les règles de gestion, pour chaque programme.</p>
+{% if programmes|length > 1 %}
+<form class="mb-3" method="get" style="max-width: 20rem">
+  <select class="form-select" name="programme" onchange="this.form.submit()">
+    {% for p in programmes %}<option value="{{ p.pk }}" {% if p == programme %}selected{% endif %}>{{ p }}</option>{% endfor %}
+  </select>
+</form>
+{% endif %}
+<div class="card" style="max-width: 44rem"><div class="card-header bg-white"><strong>Programme {{ programme }}</strong></div><div class="card-body">
+<form method="post" novalidate>{% csrf_token %}
+  {% for f in form %}
+    {% if f.widget_type == "checkbox" %}
+    <div class="mb-3 form-check">{{ f }} <label class="form-check-label" for="{{ f.id_for_label }}">{{ f.label }}</label>
+      <div class="form-text">{{ f.help_text }} <a href="{% url 'public' %}" target="_blank">Voir la page</a></div></div>
+    {% else %}
+    <div class="mb-3">{{ f.label_tag }}{{ f }}<div class="form-text">{{ f.help_text }}</div>
+      {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    {% endif %}
+  {% endfor %}
+  <div class="text-end"><button class="btn btn-primary">Enregistrer</button></div>
+</form>
+</div></div>
+{% endblock %}

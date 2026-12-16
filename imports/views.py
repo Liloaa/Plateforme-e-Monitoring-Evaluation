@@ -1,3 +1,82 @@
-from django.shortcuts import render
+"""Suivi des tâches de fond et import RMA à l'écran (administrateur)."""
+import uuid
+from pathlib import Path
 
-# Create your views here.
+from django import forms
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from activites.services import est_admin
+
+from . import taches
+from .models import TacheFond
+
+
+def _admin(request):
+    if not est_admin(request.user):
+        raise PermissionDenied("Réservé à l'administrateur.")
+
+
+class FichierRMAForm(forms.Form):
+    fichier = forms.FileField(label="Fichier RMA (.xlsx, feuilles « RMA Comm » et/ou « RMA CSB »)",
+                              widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": ".xlsx"}))
+
+
+@login_required
+def importer_rma(request):
+    _admin(request)
+    form = FichierRMAForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        f = form.cleaned_data["fichier"]
+        if Path(f.name).suffix.lower() != ".xlsx":
+            form.add_error("fichier", "Format attendu : .xlsx (export DHIS2 enregistré en Excel).")
+        else:
+            dossier = Path(settings.MEDIA_ROOT) / "imports"
+            dossier.mkdir(parents=True, exist_ok=True)
+            chemin = dossier / f"rma-{uuid.uuid4().hex}.xlsx"
+            with open(chemin, "wb") as out:
+                for morceau in f.chunks():
+                    out.write(morceau)
+            t = taches.creer(TacheFond.CONTROLE_RMA, request.user, chemin=str(chemin), nom=f.name)
+            return redirect("tache", pk=t.pk)
+    return render(request, "imports/importer_rma.html", {
+        "form": form, "actif": taches.executeur_actif(),
+        "recentes": TacheFond.objects.filter(type__in=[TacheFond.CONTROLE_RMA, TacheFond.IMPORT_RMA])[:8],
+    })
+
+
+@login_required
+def tache(request, pk):
+    _admin(request)
+    t = get_object_or_404(TacheFond, pk=pk)
+    suite = TacheFond.objects.filter(type=TacheFond.IMPORT_RMA, parametres__controle=t.pk).first()
+    return render(request, "imports/tache.html", {
+        "t": t, "r": t.rapport, "actif": taches.executeur_actif(), "suite": suite,
+        "peut_confirmer": (t.type == TacheFond.CONTROLE_RMA and t.etat == TacheFond.TERMINEE
+                           and not t.rapport.get("erreurs") and suite is None
+                           and Path(t.parametres.get("chemin", "")).exists()),
+    })
+
+
+@login_required
+@require_POST
+def confirmer(request, pk):
+    _admin(request)
+    t = get_object_or_404(TacheFond, pk=pk, type=TacheFond.CONTROLE_RMA, etat=TacheFond.TERMINEE)
+    if t.rapport.get("erreurs") or TacheFond.objects.filter(parametres__controle=t.pk).exists():
+        messages.error(request, "Ce contrôle ne peut pas être confirmé.")
+        return redirect("tache", pk=t.pk)
+    suite = taches.creer(TacheFond.IMPORT_RMA, request.user, chemin=t.parametres["chemin"],
+                         nom=t.parametres.get("nom", ""), controle=t.pk)
+    return redirect("tache", pk=suite.pk)
+
+
+@login_required
+def liste(request):
+    _admin(request)
+    return render(request, "imports/taches.html", {"taches": TacheFond.objects.select_related("cree_par")[:50],
+                                                   "actif": taches.executeur_actif()})

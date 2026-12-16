@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titre %}Codes de secours{% endblock %}
+{% block contenu %}
+<div class="row justify-content-center mt-4">
+  <div class="col-md-8 col-lg-6">
+    <div class="card shadow-sm border-warning"><div class="card-body p-4">
+      <h1 class="h4 mb-1">Vos codes de secours</h1>
+      <p class="small mb-3">Notez-les ou imprimez-les et gardez-les en lieu sûr. Chacun remplace <strong>une seule fois</strong> le code de l'application, si vous perdez votre téléphone. <strong>Ils ne seront plus affichés.</strong></p>
+      <div class="row row-cols-2 g-2 mb-3 font-monospace fs-5 text-center">
+        {% for c in codes %}<div class="col"><div class="border rounded py-1 bg-light">{{ c }}</div></div>{% endfor %}
+      </div>
+      <div class="d-flex gap-2 justify-content-end">
+        <button class="btn btn-outline-secondary" onclick="window.print()">Imprimer</button>
+        <a class="btn btn-primary" href="{{ suite|default:'/' }}">J'ai noté mes codes, continuer</a>
+      </div>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

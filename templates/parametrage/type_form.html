@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titre %}Type d'activité{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'parametrage_types' %}">← Types d'activité</a></nav>
+<h1 class="h3 mb-3">{% if objet %}Modifier le type {{ objet.code }}{% else %}Nouveau type d'activité{% endif %}</h1>
+{% if nb_activites %}
+<div class="alert alert-info py-2 small">Ce type est utilisé par <strong>{{ nb_activites }} activité{{ nb_activites|pluralize }}</strong>. À l'enregistrement : une étape ajoutée crée la tâche correspondante dans chaque activité, et les statuts sont recalculés. Une étape qui a déjà des dates dans une activité ne peut pas être supprimée.</div>
+{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+  <div class="card mb-3" style="max-width: 44rem"><div class="card-body row g-3">
+    <div class="col-3">{{ type_form.code.label_tag }}{{ type_form.code }}{% for e in type_form.code.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="col-9">{{ type_form.libelle.label_tag }}{{ type_form.libelle }}{% for e in type_form.libelle.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+  </div></div>
+  {{ formset.management_form }}
+  {% if formset.non_form_errors %}<div class="alert alert-danger py-2">{{ formset.non_form_errors }}</div>{% endif %}
+  <div class="card mb-3"><div class="card-header bg-white"><strong>Étapes</strong> <span class="text-muted small">— dans l'ordre ; laissez vides les lignes en trop</span></div>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead class="table-light"><tr><th>Ordre</th><th>Libellé de l'étape</th><th>Statut associé</th><th class="text-center">Supprimer</th></tr></thead>
+    <tbody>
+    {% for f in formset %}
+      <tr>
+        <td>{{ f.id }}{{ f.ordre }}{% for e in f.ordre.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+        <td>{{ f.libelle }}{% for e in f.libelle.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+        <td style="width:12rem">{{ f.statut_associe }}{% for e in f.statut_associe.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+        <td class="text-center">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div></div>
+  <div class="d-flex gap-2 justify-content-end">
+    <a class="btn btn-outline-secondary" href="{% url 'parametrage_types' %}">Annuler</a>
+    <button class="btn btn-primary">Enregistrer</button>
+  </div>
+</form>
+{% endblock %}

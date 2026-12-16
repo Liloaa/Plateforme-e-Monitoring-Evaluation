@@ -51,6 +51,8 @@ class Activite(models.Model):
     statut = models.CharField(max_length=20, choices=StatutActivite.choices, default=StatutActivite.NON_DEMARREE)
     delai = models.CharField(max_length=20, choices=Delai.choices, default=Delai.DANS_LE_TEMPS)
     archivee = models.BooleanField(default=False)
+    # Localisation (v2) : pays (niveau national), régions, districts ou communes du référentiel OCHA.
+    zones = models.ManyToManyField("rma.ZoneAdmin", blank=True, related_name="activites", verbose_name="Localisation")
     history = HistoricalRecords()
 
     class Meta:
@@ -61,6 +63,14 @@ class Activite(models.Model):
 
     def __str__(self):
         return f"{self.code_tom2pro} — {self.intitule[:60]}"
+
+    @property
+    def localisation(self):
+        """Texte court : « National », ou les zones choisies (ex. « Analamanga ; Vakinankaratra »)."""
+        zones = sorted(self.zones.all(), key=lambda z: z.pcode)
+        if not zones:
+            return ""
+        return " ; ".join("National" if z.niveau == 0 else z.nom for z in zones)
 
     @property
     def module(self):
@@ -137,4 +147,5 @@ class Saisie(models.Model):
     )
     date_soumission = models.DateTimeField(auto_now_add=True)
     date_decision = models.DateTimeField(null=True, blank=True)
-    commentaire_valideur = models.TextField(blank=True)
+    commentaire_auteur = models.TextField(blank=True)    # ex. motif d'une nouvelle cible
+    commentaire_valideur = models.TextField(blank=True)  # obligatoire en cas de renvoi

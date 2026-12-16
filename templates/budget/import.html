@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load eme %}
+{% block titre %}Importer GC7{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'budget' %}">← Budget GC7</a></nav>
+<h1 class="h3 mb-1">Importer un fichier GC7</h1>
+<p class="text-muted small mb-3">Export TOM²PRO « Suivi budgétaire cumulé » (feuille CUMUL). Le fichier est d'abord contrôlé sans rien enregistrer ; vous confirmez ensuite. Programme : {{ programme }}.</p>
+
+{% if not rapport %}
+<div class="card" style="max-width: 40rem"><div class="card-body">
+  <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+    <div class="mb-3">{{ form.fichier.label_tag }}{{ form.fichier }}{% for e in form.fichier.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}</div>
+    <div class="text-end"><button class="btn btn-primary">Contrôler le fichier</button></div>
+  </form>
+</div></div>
+{% else %}
+<div class="card mb-3"><div class="card-header bg-white"><strong>Contrôle de « {{ rapport.nom_depose|default:rapport.fichier }} »</strong></div><div class="card-body">
+  {% if rapport.erreurs %}
+    <div class="alert alert-danger"><strong>{{ rapport.erreurs|length }} erreur{{ rapport.erreurs|length|pluralize }} : rien ne sera importé.</strong> Corrigez le fichier puis déposez-le à nouveau.</div>
+    <ul class="small">{% for e in rapport.erreurs %}<li>Ligne {{ e.ligne }} : {{ e.message }}</li>{% endfor %}</ul>
+  {% else %}
+    <ul class="small mb-3">
+      <li>Périodes : <strong>{{ rapport.periodes|join:", " }}</strong>{% if rapport.periodes_creees %} — nouvelles : {{ rapport.periodes_creees|join:", " }}{% endif %}</li>
+      <li>{{ rapport.lignes }} lignes ({{ rapport.lignes_creees }} nouvelles), {{ rapport.montants_modifies }} montant(s) modifié(s)</li>
+      <li>Total budget : {{ rapport.total_budget|montant }} USD — total réalisé : {{ rapport.total_cumul|montant }} USD</li>
+    </ul>
+    {% for x in rapport.corrections_remplacees %}{% if forloop.first %}<div class="alert alert-warning py-2 small"><strong>Corrections manuelles qui seront remplacées :</strong><ul class="mb-0">{% endif %}<li>{{ x }}</li>{% if forloop.last %}</ul></div>{% endif %}{% endfor %}
+    {% for x in rapport.rattachements %}{% if forloop.first %}<div class="small mb-2"><strong>Rattachements automatiques :</strong><ul class="mb-0">{% endif %}<li>{{ x }}</li>{% if forloop.last %}</ul></div>{% endif %}{% endfor %}
+    {% for x in rapport.avertissements %}{% if forloop.first %}<div class="small mb-2 text-warning-emphasis"><strong>Avertissements :</strong><ul class="mb-0">{% endif %}<li>{{ x }}</li>{% if forloop.last %}</ul></div>{% endif %}{% endfor %}
+    {% for x in rapport.ecarts_budget %}{% if forloop.first %}<div class="small mb-2 text-warning-emphasis"><strong>Budgets différents de l'activité :</strong><ul class="mb-0">{% endif %}<li>{{ x }}</li>{% if forloop.last %}</ul></div>{% endif %}{% endfor %}
+    {% if rapport.sans_activite %}<div class="small mb-2 text-warning-emphasis"><strong>Lignes avec montants mais sans activité :</strong> {{ rapport.sans_activite|join:", " }}</div>{% endif %}
+    {% if rapport.activites_sans_ligne %}<div class="small mb-2 text-warning-emphasis"><strong>Activités sans ligne GC7 :</strong> {{ rapport.activites_sans_ligne|join:", " }}</div>{% endif %}
+    <form method="post" class="d-flex gap-2 justify-content-end">{% csrf_token %}
+      <a class="btn btn-outline-secondary" href="{% url 'budget_import' %}">Annuler</a>
+      <button class="btn btn-primary" name="action" value="confirmer">Confirmer l'import</button>
+    </form>
+  {% endif %}
+</div></div>
+{% endif %}
+
+<h2 class="h6 mt-4">Derniers imports GC7</h2>
+<table class="table table-sm small" style="max-width: 50rem">
+  <tr><th>Date</th><th>Fichier</th><th>Par</th><th class="text-end">Lignes</th></tr>
+  {% for i in historique %}<tr><td>{{ i.date|date:"d/m/Y H:i" }}</td><td>{{ i.nom_fichier }}</td><td>{{ i.auteur|default:"commande" }}</td><td class="text-end">{{ i.nb_lignes }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="text-muted">Aucun.</td></tr>{% endfor %}
+</table>
+{% endblock %}

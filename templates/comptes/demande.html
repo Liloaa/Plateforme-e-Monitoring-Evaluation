@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block titre %}Demander un compte{% endblock %}
+{% block contenu %}
+<div class="row justify-content-center mt-4">
+  <div class="col-lg-8 col-xl-6">
+    <div class="card shadow-sm"><div class="card-body p-4">
+      <h1 class="h4 mb-1">Demander un compte e-M&amp;E</h1>
+      <p class="text-muted small mb-4">L'administrateur de l'UCP examine chaque demande. Si elle est acceptée, vous recevez par e-mail votre identifiant et un mot de passe temporaire.</p>
+      <form method="post" novalidate>{% csrf_token %}
+        {% for e in form.non_field_errors %}<div class="alert alert-danger small">{{ e }}</div>{% endfor %}
+        <div class="row g-3">
+          {% for f in form %}
+          <div class="{% if f.name in 'prenom nom email telephone' %}col-md-6{% elif f.name == 'fonction' or f.name == 'role_demande' %}col-md-6{% else %}col-12{% endif %}" {% if f.name == 'entite' %}id="bloc-entite"{% elif f.name == 'responsable' %}id="bloc-responsable"{% endif %}>
+            {{ f.label_tag }}{{ f }}{% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}{% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+        <div class="d-flex justify-content-between align-items-center mt-4">
+          <a class="small" href="{% url 'login' %}">← Retour à la connexion</a>
+          <button class="btn btn-primary">Envoyer la demande</button>
+        </div>
+      </form>
+    </div></div>
+  </div>
+</div>
+<script>
+(function () {
+  const role = document.getElementById("id_role_demande");
+  function maj() {
+    document.getElementById("bloc-entite").style.display = role.value === "AgMo" ? "" : "none";
+    document.getElementById("bloc-responsable").style.display = role.value === "Responsable UCP" ? "" : "none";
+  }
+  role.addEventListener("change", maj); maj();
+})();
+</script>
+{% endblock %}

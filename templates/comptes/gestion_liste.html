@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block titre %}Comptes{% endblock %}
+{% block contenu %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div><h1 class="h3 mb-0">Comptes</h1>
+  <p class="text-muted small mb-0">Chaque compte est validé par l'administrateur. Double authentification obligatoire pour tous.</p></div>
+  <a class="btn btn-primary" href="{% url 'comptes_nouveau' %}">+ Nouveau compte</a>
+</div>
+{% if mode_console %}<div class="alert alert-info py-2 small"><strong>Mode développement :</strong> aucun serveur d'envoi d'e-mails n'est configuré. Les e-mails (identifiants, mots de passe temporaires) <strong>ne partent pas</strong> : ils s'affichent dans le terminal du <code>runserver</code>, et l'écran vous donne les informations à transmettre. Pour un vrai envoi : fichier <code>.env</code> (voir <code>.env.exemple</code>).</div>{% endif %}
+{% if nb_admins < 2 %}<div class="alert alert-warning py-2 small">Il n'y a que <strong>{{ nb_admins }}</strong> administrateur actif. Prévoyez au moins 2 administrateurs, pour ne jamais bloquer la plateforme.</div>{% endif %}
+
+{% if demandes %}
+<div class="card border-warning mb-4"><div class="card-header bg-warning-subtle"><strong>{{ demandes|length }} demande{{ demandes|length|pluralize }} en attente</strong></div>
+  <table class="table table-sm align-middle mb-0">
+    <thead class="table-light"><tr><th>Date</th><th>Demandeur</th><th>E-mail</th><th>Rôle demandé</th><th>Entité / code</th><th></th></tr></thead>
+    {% for d in demandes %}
+    <tr><td class="small">{{ d.date|date:"d/m/Y" }}</td><td>{{ d }}<div class="small text-muted">{{ d.fonction }}</div></td><td class="small">{{ d.email }}</td>
+      <td>{{ d.role_demande }}</td><td class="small">{{ d.entite|default:"" }}{{ d.responsable|default:"" }}</td>
+      <td class="text-end"><a class="btn btn-sm btn-primary" href="{% url 'comptes_demande' d.pk %}">Traiter</a></td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-4"><input class="form-control" name="q" value="{{ q }}" placeholder="Identifiant, nom ou e-mail"></div>
+  <div class="col-md-3"><select class="form-select" name="etat" onchange="this.form.submit()"><option value="">Tous les états</option>
+    {% for c, l in etats %}<option value="{{ c }}" {% if etat == c %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    <option value="verrouilles" {% if etat == 'verrouilles' %}selected{% endif %}>Verrouillés</option></select></div>
+  <div class="col-auto"><button class="btn btn-outline-secondary">Rechercher</button></div>
+</form>
+<div class="card"><div class="table-responsive">
+<table class="table table-hover align-middle mb-0">
+  <thead class="table-light"><tr><th>Identifiant</th><th>Nom</th><th>Rôles</th><th>Rattachement</th><th>État</th><th>Double auth.</th><th>Dernière connexion</th></tr></thead>
+  <tbody>
+  {% for c in comptes %}
+    <tr style="cursor:pointer" onclick="location.href='{% url 'comptes_compte' c.pk %}'">
+      <td class="fw-semibold"><a href="{% url 'comptes_compte' c.pk %}">{{ c.username }}</a></td>
+      <td class="small">{{ c.get_full_name|default:"—" }}<div class="text-muted">{{ c.email }}</div></td>
+      <td class="small">{% if c.is_superuser and not c.est_admin_eme %}Administrateur (technique){% endif %}{{ c.roles|join:", " }}</td>
+      <td class="small">{{ c.entite|default:"" }} {{ c.responsable|default:"" }}</td>
+      <td>{% if c.est_verrouille %}<span class="badge text-bg-danger">Verrouillé</span>{% elif c.is_active %}<span class="badge text-bg-success">Actif</span>{% else %}<span class="badge text-bg-secondary">{{ c.etat }}</span>{% endif %}
+        {% if c.doit_changer_mdp %}<div class="small text-muted">1re connexion à faire</div>{% endif %}</td>
+      <td>{% if c.double_auth_active %}<span class="badge text-bg-light border">Active</span>{% else %}<span class="badge text-bg-warning">À activer</span>{% endif %}</td>
+      <td class="small text-muted">{{ c.last_login|date:"d/m/Y H:i"|default:"jamais" }}</td>
+    </tr>
+  {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">Aucun compte.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div></div>
+{% endblock %}

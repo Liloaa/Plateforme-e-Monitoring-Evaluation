@@ -7,3 +7,6 @@ staticfiles/
 donnees_test/*.xlsx
 donnees_test/*.xls
 .env
+.env.docker
+frontend/node_modules/
+sauvegardes/

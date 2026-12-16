@@ -1,6 +1,7 @@
 """Budget GC7 : lignes budgétaires, périodes et réalisations (feuille CUMUL)."""
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Sum
 from simple_history.models import HistoricalRecords
@@ -34,6 +35,8 @@ class LigneBudgetaire(models.Model):
     activite = models.OneToOneField(
         Activite, null=True, blank=True, on_delete=models.SET_NULL, related_name="ligne_budgetaire"
     )
+    # Comment la ligne a été reliée à l'activité (ex. « N225 -> H225 : même numéro et même budget »).
+    note_rattachement = models.CharField(max_length=200, blank=True)
     explication_ecart_periode = models.TextField(blank=True)
     explication_ecart_cumul = models.TextField(blank=True)
     history = HistoricalRecords()
@@ -54,6 +57,11 @@ class Realisation(models.Model):
     ligne = models.ForeignKey(LigneBudgetaire, on_delete=models.CASCADE, related_name="realisations")
     periode = models.ForeignKey(Periode, on_delete=models.PROTECT, related_name="realisations")
     montant = models.DecimalField(**MONTANT, default=Decimal("0"))
+    IMPORT, SAISIE = "import", "saisie"
+    source = models.CharField(max_length=10, choices=[(IMPORT, "Import GC7"), (SAISIE, "Correction manuelle")],
+                              default=IMPORT)
+    saisi_par = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="+")
     history = HistoricalRecords()
 
     class Meta:

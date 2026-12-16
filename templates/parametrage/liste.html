@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titre %}{{ c.titre }}{% endblock %}
+{% block contenu %}
+{% include "parametrage/_menu.html" %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div><h1 class="h3 mb-0">{{ c.titre }}</h1><p class="text-muted small mb-0">{{ c.aide }}</p></div>
+  <a class="btn btn-primary" href="{% url 'parametrage_nouveau' cle %}">+ Ajouter</a>
+</div>
+<div class="card"><div class="table-responsive">
+<table class="table table-hover align-middle mb-0">
+  <thead class="table-light"><tr>{% for champ, titre in c.colonnes %}<th>{{ titre }}</th>{% endfor %}<th class="text-end">{{ c.usage_libelle|default:"Activités" }}</th><th class="text-end">Actions</th></tr></thead>
+  <tbody>
+  {% for o, valeurs in lignes %}
+    <tr {% if o.archive %}class="text-muted"{% endif %}>
+      {% for v in valeurs %}<td class="small">{{ v|default:"" }}</td>{% endfor %}
+      <td class="text-end">{{ o.nb }}</td>
+      <td class="text-end text-nowrap">
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'parametrage_editer' cle o.pk %}">Modifier</a>
+        {% if not o.nb %}
+        <form class="d-inline" method="post" action="{% url 'parametrage_supprimer' cle o.pk %}">{% csrf_token %}
+          <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Supprimer « {{ o|escapejs }} » ?')">Supprimer</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="9" class="text-center text-muted py-4">Aucun élément.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div></div>
+<p class="small text-muted mt-2">« Supprimer » n'apparaît que pour une valeur qu'aucune activité n'utilise. Une valeur utilisée se modifie (le changement s'applique à toutes ses activités){% if "archive" in c.champs %} ou s'archive{% endif %}.</p>
+{% endblock %}

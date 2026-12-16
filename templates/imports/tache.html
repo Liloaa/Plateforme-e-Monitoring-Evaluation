@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block titre %}{{ t.get_type_display }}{% endblock %}
+{% block contenu %}
+{% if t.active %}<meta http-equiv="refresh" content="4">{% endif %}
+<nav class="small mb-2"><a href="{% if t.type == 'alertes' %}{% url 'taches' %}{% else %}{% url 'rma_importer' %}{% endif %}">← Retour</a></nav>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div><h1 class="h4 mb-0">{{ t.get_type_display }} n°{{ t.pk }}</h1>
+    <div class="text-muted small">{% firstof t.parametres.nom t.parametres.semaine %} · demandé le {{ t.date_creation|date:"d/m/Y H:i" }}{% if t.cree_par %} par {{ t.cree_par }}{% endif %}</div></div>
+  <span class="badge fs-6 text-bg-{% if t.etat == 'terminee' %}success{% elif t.etat == 'echec' %}danger{% elif t.etat == 'en_cours' %}primary{% else %}secondary{% endif %}">{{ t.get_etat_display }}</span>
+</div>
+
+{% if t.active %}
+  {% if t.etat == "en_attente" %}{% include "imports/_executeur.html" %}{% endif %}
+  <div class="card"><div class="card-body d-flex align-items-center gap-3">
+    <div class="spinner-border text-primary" role="status"></div>
+    <div>{% if t.etat == "en_cours" %}Traitement en cours depuis {{ t.date_debut|time:"H:i:s" }}…{% else %}En attente de traitement…{% endif %}
+      <div class="small text-muted">Cette page se met à jour toute seule. Vous pouvez la quitter : le travail continue.</div></div>
+  </div></div>
+{% elif t.etat == "echec" and t.message %}
+  <div class="alert alert-danger"><strong>Échec :</strong> {{ t.message }}</div>
+{% endif %}
+
+{% if t.type != "alertes" and r and not t.active %}
+<div class="card mb-3"><div class="card-body">
+  {% if r.erreurs %}
+    <div class="alert alert-danger"><strong>{{ r.erreurs|length }} erreur{{ r.erreurs|length|pluralize }} : rien n'a été importé.</strong> Corrigez le fichier (ou ajoutez un alias dans Paramétrage › Alias de lieux), puis recommencez.</div>
+    <ul class="small">{% for e in r.erreurs %}<li>{{ e.feuille }} ligne {{ e.ligne }} : {{ e.message }}</li>{% endfor %}</ul>
+  {% else %}
+    <p class="mb-2">{% if t.type == "controle_rma" %}<strong>Contrôle réussi</strong> — rien n'est encore changé.{% else %}<strong>Import terminé.</strong>{% endif %}</p>
+    <ul class="small">
+      {% for niveau, n in r.lignes.items %}<li>{% if niveau == "csb" %}Formations sanitaires{% else %}Communautaire{% endif %} : {{ n }} lignes</li>{% endfor %}
+      {% for niveau, ps in r.periodes.items %}<li>Mois ({% if niveau == "csb" %}FS{% else %}communautaire{% endif %}) : {{ ps|first }} à {{ ps|last }} ({{ ps|length }} mois) — ils remplacent les mêmes mois déjà dans e-M&amp;E</li>{% endfor %}
+      {% if r.communes_non_reconnues %}<li>{{ r.communes_non_reconnues }} commune(s) non reconnue(s) (sans effet sur régions et districts)</li>{% endif %}
+    </ul>
+    {% if r.avertissement %}<div class="alert alert-warning small py-2"><strong>{{ r.avertissement }}</strong><ul class="mb-0">{% for x in r.lignes_ignorees %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if peut_confirmer %}
+      <form method="post" action="{% url 'tache_confirmer' t.pk %}" class="text-end">{% csrf_token %}
+        <button class="btn btn-primary">Confirmer l'import</button></form>
+    {% elif suite %}<p class="small">Import lancé : <a href="{% url 'tache' suite.pk %}">tâche n°{{ suite.pk }}</a>.</p>
+    {% elif t.type == "import_rma" %}<a class="btn btn-outline-primary" href="{% url 'rma' %}">Voir les RMA</a>{% endif %}
+  {% endif %}
+</div></div>
+{% endif %}
+
+{% if t.type == "alertes" and not t.active and r %}
+<div class="card"><div class="card-body">
+  {% if r.echeances is not None %}<p class="mb-1"><strong>{{ r.echeances_envoyees }}</strong> e-mail(s) d'échéance envoyé(s) pour {{ r.echeances }} échéance(s){% if r.echeances_deja %}, {{ r.echeances_deja }} déjà envoyé(s) cette semaine{% endif %}{% if r.echeances_sans_destinataire %}, <span class="text-danger">{{ r.echeances_sans_destinataire }} échéance(s) sans destinataire</span>{% endif %}.</p>{% endif %}
+  <p class="mb-2"><strong>{{ r.envoyees }}</strong> récapitulatif(s) envoyé(s){% if r.deja %}, {{ r.deja }} déjà envoyé(s) cette semaine{% endif %}, {{ r.sans_objet }} compte(s) sans rien à signaler.</p>
+  <ul class="small mb-0">{% for d in r.detail %}<li>{{ d }}</li>{% endfor %}</ul>
+</div></div>
+{% endif %}
+{% if r.trace %}<details class="mt-3"><summary class="small">Détail technique</summary><pre class="small">{{ r.trace }}</pre></details>{% endif %}
+{% endblock %}

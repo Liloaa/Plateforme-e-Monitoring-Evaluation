@@ -1,0 +1,5 @@
+<div class="d-flex gap-2 no-print">
+  <a class="btn btn-sm btn-outline-success" href="{% url url_export %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" title="Télécharger ce qui est affiché (mêmes filtres) au format Excel">⬇ Excel</a>
+  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()" title="Imprimer ou enregistrer en PDF (choisir « Enregistrer au format PDF » comme imprimante)">Imprimer / PDF</button>
+</div>
+{% if request.GET %}<p class="print-only small text-muted mb-0 w-100">Filtres : {% for k, v in request.GET.items %}{% if v %}{{ k }} = {{ v }}{% if not forloop.last %} · {% endif %}{% endif %}{% endfor %}</p>{% endif %}

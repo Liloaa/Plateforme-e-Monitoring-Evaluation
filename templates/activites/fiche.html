@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% load eme %}
+{% block titre %}{{ a.code_tom2pro }}{% endblock %}
+{% block contenu %}
+<nav class="small mb-2"><a href="{% url 'mes_activites' %}">← Mes activités</a></nav>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h1 class="h4 mb-1">{{ a.code_tom2pro }} · {{ a.intitule|truncatechars:140 }}</h1>
+    <div class="text-muted small">{{ a.intervention.module }} › {{ a.intervention }} · Type {{ a.type.code }} · AgMo {{ a.entite_agmo }} · Responsable {{ a.responsable_pr }}</div>
+    <div class="small mt-1"><span class="text-muted">Localisation :</span> {% firstof a.localisation "non renseignée" %}{% if est_admin %} · <a href="{% url 'modifier_activite' a.code_tom2pro %}">modifier</a>{% endif %}</div>
+  </div>
+  <div class="text-end">
+    {% if est_admin %}<a class="btn btn-sm btn-outline-primary mb-1" href="{% url 'modifier_activite' a.code_tom2pro %}">Modifier la fiche</a>{% endif %}
+    {% if saisies_en_attente %}<div class="small text-warning-emphasis">{{ saisies_en_attente }} saisie{{ saisies_en_attente|pluralize }} en attente de validation</div>{% endif %}
+  </div>
+</div>
+
+{% if saisies_renvoyees %}
+<div class="alert alert-danger">
+  <strong>{{ saisies_renvoyees|length }} saisie{{ saisies_renvoyees|length|pluralize }} renvoyée{{ saisies_renvoyees|length|pluralize }} par le Responsable UCP.</strong>
+  La valeur précédente a été rétablie ; corrigez puis enregistrez à nouveau.
+  <ul class="mb-0 mt-1 small">
+    {% for s, libelle in saisies_renvoyees %}
+      <li><strong>{{ libelle }}</strong> : « {{ s.nouvelle_valeur|valeur_saisie:s.champ }} » — {{ s.valideur }} le {{ s.date_decision|date:"d/m/Y" }} : <em>{{ s.commentaire_valideur }}</em></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="card h-100 border-{{ a.statut|couleur_statut }}">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <span class="small text-muted">Statut</span>
+          <span class="badge fs-6 text-bg-{{ a.statut|couleur_statut }}">{{ a.statut }}</span>
+        </div>
+        <div class="small mb-1">{{ ex.definition_statut }}</div>
+        {% if ex.determinante %}
+          <div class="small"><strong>Pourquoi :</strong> l'étape <strong>{{ ex.determinante.etape.code }} « {{ ex.determinante.etape.libelle }} »</strong>
+            a la date de réalisation la plus récente ({{ ex.determinante.date_realisation|date:"d/m/Y" }}) ; son statut associé est « {{ ex.determinante.etape.statut_associe }} ».</div>
+        {% else %}
+          <div class="small"><strong>Pourquoi :</strong> aucune étape n'a de date de réalisation.</div>
+        {% endif %}
+        {% if ex.sautees %}
+          <div class="small text-warning-emphasis mt-1">À vérifier : {{ ex.sautees|length }} étape{{ ex.sautees|length|pluralize }} antérieure{{ ex.sautees|length|pluralize }} sans date de réalisation
+            ({% for t in ex.sautees %}{{ t.etape.code }}{% if not forloop.last %}, {% endif %}{% endfor %}).</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100 border-{{ a.delai|couleur_delai }}">
+      <div class="card-body py-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <span class="small text-muted">Délai</span>
+          <span class="badge fs-6 text-bg-{{ a.delai|couleur_delai }}">{{ a.delai }}</span>
+        </div>
+        <div class="small mb-1">{{ ex.definition_delai }}</div>
+        {% if ex.en_retard %}
+          <div class="small"><strong>Tâches en retard :</strong>
+            {% for t, jours in ex.en_retard %}{{ t.etape.code }} (prévue le {{ t.date_prevue|date:"d/m/Y" }}, {{ jours }} j){% if not forloop.last %} · {% endif %}{% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Budget (USD)</div><div class="valeur">{{ a.budget_pluriannuel|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Réalisation cumulée</div><div class="valeur">{{ a.realisation_cumulee|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Budget restant</div><div class="valeur {% if a.budget_restant < 0 %}text-danger{% endif %}">{{ a.budget_restant|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Absorption</div><div class="valeur text-{{ a.taux_absorption|couleur_absorption }}">{{ a.taux_absorption|pourcent }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Réalisation physique</div><div class="valeur text-{{ a.taux_physique|couleur_taux }}">{{ a.taux_physique|pourcent }}</div></div></div></div>
+  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Forecast (reste à dépenser)</div><div class="valeur">{{ a.forecast_effectif|montant }}</div></div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xl-7">
+    <div class="card">
+      <div class="card-header bg-white"><strong>Tâches</strong> <span class="text-muted small">— planification (UC08) et réalisation (UC09)</span></div>
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="taches">
+        {{ formset.management_form }}
+        {% if confirmation_recul %}
+          <div class="alert alert-warning m-3">
+            Cette saisie fait reculer le statut de <strong>{{ a.statut }}</strong> à <strong>{{ confirmation_recul }}</strong>.
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" name="confirmer_recul" value="1" id="recul">
+              <label class="form-check-label" for="recul">Je confirme ce recul de statut</label>
+            </div>
+          </div>
+        {% endif %}
+        {% if formset.non_form_errors %}<div class="alert alert-danger m-3">{{ formset.non_form_errors }}</div>{% endif %}
+        <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead class="table-light"><tr><th>Étape</th><th>Statut associé</th><th>Date prévue</th><th>Date réalisée</th><th>Observation</th><th class="text-end">Retard</th></tr></thead>
+          <tbody>
+          {% for f, t in lignes %}
+            <tr class="{% if t.id == ex.determinante.id %}table-primary{% elif t.date_prevue and not t.date_realisation and t.date_prevue < aujourd_hui %}table-danger{% elif t in ex.sautees %}table-warning{% endif %}">
+              <td class="small">{{ f.id }}<strong>{{ t.etape.code }}</strong> {{ t.etape.libelle }}
+                {% if t.id == ex.determinante.id %}<div class="text-primary fw-semibold">← détermine le statut</div>{% endif %}</td>
+              <td><span class="badge text-bg-{{ t.etape.statut_associe|couleur_statut }}">{{ t.etape.statut_associe }}</span></td>
+              <td style="min-width:9rem">{{ f.date_prevue }}{{ f.date_prevue.errors }}</td>
+              <td style="min-width:9rem">{{ f.date_realisation }}{{ f.date_realisation.errors }}</td>
+              <td style="min-width:12rem">{{ f.observation }}</td>
+              <td class="text-end small">{% with r=t.retard_jours %}{% if r is not None and r > 0 %}<span class="text-danger">{{ r }} j</span>{% elif r is not None %}<span class="text-success">{{ r }} j</span>{% endif %}{% endwith %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+          <span class="small text-muted"><span class="badge text-bg-primary">&nbsp;</span> étape qui détermine le statut ·
+            <span class="badge text-bg-danger">&nbsp;</span> en retard · <span class="badge text-bg-warning">&nbsp;</span> étape antérieure sans date</span>
+          <button class="btn btn-primary">Enregistrer les tâches</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="card mb-3">
+      <div class="card-header bg-white"><strong>Suivi financier</strong> <span class="text-muted small">— colonnes M et P de Suivi_Activités</span></div>
+      <div class="card-body">
+        <form method="post" novalidate>{% csrf_token %}
+          <input type="hidden" name="action" value="financier">
+          {% if form_fin.non_field_errors %}<div class="alert alert-danger py-2">{{ form_fin.non_field_errors }}</div>{% endif %}
+          <div class="row g-2">
+            <div class="col-sm-6">{{ form_fin.realisation_cumulee.label_tag }}
+              {% if peut_valider %}{{ form_fin.realisation_cumulee }}
+              {% else %}<input class="form-control" value="{{ a.realisation_cumulee|montant }}" disabled>
+                <div class="form-text">Saisie par le Responsable UCP (données comptables).</div>{% endif %}
+              {{ form_fin.realisation_cumulee.errors }}</div>
+            <div class="col-sm-6">{{ form_fin.forecast_reste.label_tag }}{{ form_fin.forecast_reste }}
+              <div class="form-text">{{ form_fin.forecast_reste.help_text }}</div>{{ form_fin.forecast_reste.errors }}</div>
+          </div>
+          <p class="small text-muted mt-2 mb-2">Réalisation prévisionnelle à la clôture : <strong>{{ a.realisation_previsionnelle|montant }}</strong> USD
+            sur un budget de {{ a.budget_pluriannuel|montant }}.</p>
+          <div class="text-end"><button class="btn btn-primary">Enregistrer le suivi financier</button></div>
+        </form>
+        {% if gc7 %}
+        <hr>
+        <div class="small">
+          <div class="d-flex justify-content-between"><strong>Comptabilité GC7</strong><a href="{% url 'budget_ligne' gc7.ligne.pk %}">Voir la ligne {{ gc7.ligne.code }} →</a></div>
+          <div class="text-muted">{% for p, r in gc7.periodes %}{{ p.code }} : {{ r.montant|default:0|montant }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+          <div>Cumul GC7 : <strong>{{ gc7.cumul|montant }}</strong> — écart avec le suivi : <strong>{{ gc7.ecart|montant }}</strong>
+            {% if gc7.a_expliquer %}<span class="badge text-bg-warning">À expliquer</span>{% elif gc7.ligne.explication_ecart_cumul %}<span class="badge text-bg-light border" title="{{ gc7.ligne.explication_ecart_cumul }}">Expliqué</span>{% endif %}</div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header bg-white"><strong>Indicateur</strong> <span class="text-muted small">— UC10 et UC11</span></div>
+      <div class="card-body">
+        <p class="mb-2"><span class="text-muted small">Indicateur de processus</span><br>{{ a.indicateur_processus|default:"—" }}</p>
+        {% if cible_en_attente %}
+          <div class="alert alert-info py-2 small">Cible révisée à {{ cible_en_attente.nouvelle_valeur }} par {{ cible_en_attente.auteur }} : en attente de validation. La cible officielle reste {{ a.cible }}.</div>
+        {% endif %}
+        <form method="post" novalidate>{% csrf_token %}
+          <input type="hidden" name="action" value="indicateur">
+          {% if form_ind.non_field_errors %}<div class="alert alert-danger py-2">{{ form_ind.non_field_errors }}</div>{% endif %}
+          <div class="row g-2">
+            <div class="col-6">{{ form_ind.cible.label_tag }}{{ form_ind.cible }}{{ form_ind.cible.errors }}</div>
+            <div class="col-6">{{ form_ind.resultat_realise.label_tag }}{{ form_ind.resultat_realise }}{{ form_ind.resultat_realise.errors }}</div>
+            <div class="col-12">{{ form_ind.motif_cible.label_tag }}{{ form_ind.motif_cible }}{{ form_ind.motif_cible.errors }}</div>
+            <div class="col-12">{{ form_ind.details.label_tag }}{{ form_ind.details }}</div>
+          </div>
+          <hr>
+          {% if justification_requise %}
+            <div class="alert alert-warning py-2 small mb-2">Le taux est sous le seuil ou le budget est dépassé : la cause des écarts et la mesure d'atténuation sont <strong>obligatoires</strong>.</div>
+          {% else %}
+            <p class="small text-muted mb-2">Taux au-dessus du seuil : la justification est facultative.</p>
+          {% endif %}
+          <fieldset {% if not justification_requise and not form_ind.errors %}class="opacity-50"{% endif %}>
+            <div class="mb-2">{{ form_ind.cause_ecarts.label_tag }}{{ form_ind.cause_ecarts }}{{ form_ind.cause_ecarts.errors }}</div>
+            <div class="mb-2">{{ form_ind.mesure_attenuation.label_tag }}{{ form_ind.mesure_attenuation }}{{ form_ind.mesure_attenuation.errors }}</div>
+          </fieldset>
+          <div class="text-end"><button class="btn btn-primary">Enregistrer l'indicateur</button></div>
+        </form>
+      </div>
+    </div>
+    {% if not peut_valider %}
+      <p class="small text-muted mt-2">Vos saisies sont soumises à la validation du Responsable UCP {{ a.responsable_pr }}.</p>
+    {% endif %}
+  </div>
+</div>
+{% include "activites/_gantt.html" %}
+
+<div class="card mt-4"><div class="card-header bg-white d-flex justify-content-between">
+  <strong>Historique des modifications</strong><span class="small text-muted">activité et tâches — 40 dernières</span></div>
+  <div class="table-responsive" style="max-height: 420px">{% include "journal/_lignes.html" with lignes=historique %}</div>
+</div>
+{% endblock %}

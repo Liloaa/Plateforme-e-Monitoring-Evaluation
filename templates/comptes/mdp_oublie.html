@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titre %}Mot de passe oublié{% endblock %}
+{% block contenu %}
+<div class="row justify-content-center mt-5"><div class="col-md-6 col-lg-4">
+  <div class="card shadow-sm"><div class="card-body p-4">
+    <h1 class="h4 mb-1">Mot de passe oublié</h1>
+    {% if envoye %}
+      <p class="mt-3">Si un compte actif correspond à cet e-mail, l'administrateur est prévenu. Il vous enverra un nouveau mot de passe temporaire.</p>
+    {% else %}
+      <p class="text-muted small mb-3">Les mots de passe sont donnés par l'administrateur. Indiquez votre e-mail : il sera prévenu.</p>
+      <form method="post" novalidate>{% csrf_token %}
+        <div class="mb-3">{{ form.email.label_tag }}{{ form.email }}{% for e in form.email.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+        <button class="btn btn-primary w-100">Prévenir l'administrateur</button>
+      </form>
+    {% endif %}
+    <a class="small d-block mt-3" href="{% url 'login' %}">← Retour à la connexion</a>
+  </div></div>
+</div></div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load eme %}
+{% block titre %}Budget GC7{% endblock %}
+{% block contenu %}
+<style>.gc7 td.text-end, .gc7 th.text-end { white-space: nowrap; }</style>
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Suivi budgétaire GC7 — {{ programme }}</h1>
+    <p class="text-muted small mb-0">Remplace le fichier Suivi_budgétaire_GC7_CUMULE (feuille CUMUL). Montants en USD.
+      {% if dernier_import %}Dernier import : {{ dernier_import.nom_fichier }}, le {{ dernier_import.date|date:"d/m/Y" }}.{% endif %}</p>
+  </div>
+  <a class="btn btn-outline-primary" href="{% url 'budget_tableau' %}?programme={{ programme.pk }}">Tableau de bord GC7</a>
+  {% include "_exports.html" with url_export="export_budget" %}
+  {% if est_admin %}<a class="btn btn-primary" href="{% url 'budget_import' %}">Importer un fichier GC7</a>{% endif %}
+</div>
+
+<div class="row g-3 mb-2">
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Budget réduit 3 années</div><div class="valeur">{{ s.budget|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Réalisé GC7 (comptabilité)</div><div class="valeur">{{ s.cumul_gc7|montant }}</div><div class="small text-muted">{{ s.absorption_gc7|pourcent:2 }} du budget</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Réalisé selon le suivi e-M&amp;E (Plan-Suivi)</div><div class="valeur">{{ s.cumul_eme|montant }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100 {% if s.nb_a_expliquer %}border-warning{% endif %}"><div class="card-body py-2"><div class="small text-muted">Écart e-M&amp;E − GC7</div><div class="valeur">{{ s.ecart|montant }}</div><div class="small">{{ s.nb_ecarts }} ligne{{ s.nb_ecarts|pluralize }} en écart, <a href="?vue=a_expliquer"><strong>{{ s.nb_a_expliquer }}</strong> à expliquer</a></div></div></div></div>
+</div>
+<div class="card mb-3"><div class="card-body py-2 small d-flex flex-wrap gap-4">
+  {% for p, m in s.par_periode %}<div><span class="text-muted">{{ p.code }} ({{ p.libelle }}) :</span> <strong>{{ m|montant }}</strong></div>{% endfor %}
+  <div><span class="text-muted">Budget restant GC7 :</span> <strong>{{ s.restant|montant }}</strong></div>
+  {% if s.nb_corrections %}<div class="text-warning-emphasis">{{ s.nb_corrections }} montant{{ s.nb_corrections|pluralize }} corrigé{{ s.nb_corrections|pluralize }} à la main</div>{% endif %}
+</div></div>
+
+<form class="d-flex flex-wrap gap-2 align-items-center mb-3" method="get">
+  <div class="btn-group btn-group-sm" role="group">
+    <a class="btn btn-outline-secondary {% if not vue %}active{% endif %}" href="?">Lignes utiles</a>
+    <a class="btn btn-outline-secondary {% if vue == 'ecarts' %}active{% endif %}" href="?vue=ecarts">En écart</a>
+    <a class="btn btn-outline-secondary {% if vue == 'a_expliquer' %}active{% endif %}" href="?vue=a_expliquer">À expliquer</a>
+    {% if est_admin %}<a class="btn btn-outline-secondary {% if vue == 'sans_activite' %}active{% endif %}" href="?vue=sans_activite">Sans activité</a>
+    <a class="btn btn-outline-secondary {% if vue == 'toutes' %}active{% endif %}" href="?vue=toutes">Toutes ({{ "TOM²PRO" }})</a>{% endif %}
+  </div>
+  <input type="hidden" name="vue" value="{{ vue }}">
+  <input class="form-control form-control-sm" style="max-width:16rem" name="q" value="{{ q }}" placeholder="Code ou libellé">
+  <button class="btn btn-sm btn-outline-secondary">Rechercher</button>
+  <span class="small text-muted ms-auto">{{ lignes|length }} ligne{{ lignes|length|pluralize }}</span>
+</form>
+
+<div class="card"><div class="table-responsive">
+<table class="table table-sm table-hover align-middle mb-0 gc7">
+  <thead class="table-light"><tr>
+    <th>Code</th><th>Libellé</th><th class="text-end">Budget</th>
+    {% for p in periodes %}<th class="text-end" title="{{ p.libelle }}">{{ p.code }}</th>{% endfor %}
+    <th class="text-end">Cumul GC7</th><th class="text-end">Restant</th><th class="text-end">Réalisé e-M&amp;E</th><th class="text-end">Écart</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for x in lignes %}
+    <tr>
+      <td class="fw-semibold"><a href="{% url 'budget_ligne' x.l.pk %}">{{ x.l.code }}</a>{% if x.l.activite and x.l.activite.code_tom2pro != x.l.code %}<div class="small text-muted">→ {{ x.l.activite.code_tom2pro }}</div>{% endif %}</td>
+      <td class="small">{{ x.l.libelle|truncatechars:60 }}</td>
+      <td class="text-end">{{ x.l.budget_reduit|montant }}</td>
+      {% for r in x.montants %}<td class="text-end {% if r.source == 'saisie' %}text-warning-emphasis fw-semibold{% endif %}" {% if r.source == 'saisie' %}title="Corrigé à la main"{% endif %}>{% if r and r.montant %}{{ r.montant|montant }}{% else %}<span class="text-muted">–</span>{% endif %}</td>{% endfor %}
+      <td class="text-end fw-semibold">{{ x.cumul|montant }}</td>
+      <td class="text-end {% if x.l.restant < 0 %}text-danger{% endif %}">{{ x.l.restant|montant }}</td>
+      <td class="text-end">{% if x.l.activite %}{{ x.l.activite.realisation_cumulee|montant }}{% else %}<span class="text-muted small">sans activité</span>{% endif %}</td>
+      <td class="text-end {% if x.ecart and x.ecart > seuil or x.ecart and x.ecart < 0 %}fw-semibold{% endif %}">{% if x.ecart is not None %}{{ x.ecart|montant }}{% endif %}</td>
+      <td>{% if x.a_expliquer %}<span class="badge text-bg-warning">À expliquer</span>{% elif x.l.explication_ecart_cumul %}<span class="badge text-bg-light border" title="{{ x.l.explication_ecart_cumul }}">Expliqué</span>{% endif %}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="12" class="text-center text-muted py-4">Aucune ligne.{% if est_admin and not periodes %} Importez d'abord un fichier GC7.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div></div>
+<p class="small text-muted mt-2">Écart = réalisation cumulée suivie dans e-M&amp;E (Plan-Suivi) − cumul comptable GC7. Au-delà de {{ seuil }} USD, il doit être expliqué dans la fiche de la ligne. Montants en orange : corrigés à la main (un nouvel import les remplace).</p>
+{% endblock %}
