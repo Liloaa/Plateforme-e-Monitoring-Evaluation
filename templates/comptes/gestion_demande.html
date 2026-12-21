@@ -2,34 +2,42 @@
 {% block titre %}Demande de {{ d }}{% endblock %}
 {% block contenu %}
 <nav class="small mb-2"><a href="{% url 'comptes' %}">← Comptes</a></nav>
-<h1 class="h3 mb-3">Demande de compte — {{ d }}</h1>
+<h1 class="h3 mb-3 text-break">Demande de compte — {{ d }}</h1>
 <div class="row g-4">
-  <div class="col-lg-4">
+  <div class="col-xl-4">
     <div class="card"><div class="card-body small">
-      <dl class="row mb-0">
-        <dt class="col-5">Reçue le</dt><dd class="col-7">{{ d.date|date:"d/m/Y H:i" }}</dd>
-        <dt class="col-5">E-mail</dt><dd class="col-7">{{ d.email }}</dd>
-        <dt class="col-5">Téléphone</dt><dd class="col-7">{{ d.telephone|default:"—" }}</dd>
-        <dt class="col-5">Fonction</dt><dd class="col-7">{{ d.fonction|default:"—" }}</dd>
-        <dt class="col-5">Rôle demandé</dt><dd class="col-7">{{ d.role_demande }}</dd>
-        <dt class="col-5">Entité / code</dt><dd class="col-7">{{ d.entite|default:"" }}{{ d.responsable|default:"" }}</dd>
+      <h2 class="h6 mb-3">Informations reçues</h2>
+      <dl class="mb-0">
+        <dt class="text-muted fw-normal">Reçue le</dt><dd class="mb-2 text-break fw-semibold">{{ d.date|date:"d/m/Y H:i" }}</dd>
+        <dt class="text-muted fw-normal">E-mail</dt><dd class="mb-2 text-break fw-semibold">{{ d.email }}</dd>
+        <dt class="text-muted fw-normal">Téléphone</dt><dd class="mb-2 text-break fw-semibold">{{ d.telephone|default:"—" }}</dd>
+        <dt class="text-muted fw-normal">Fonction / Poste occupé</dt><dd class="mb-2 text-break fw-semibold">{{ d.fonction|default:"—" }}</dd>
+        <dt class="text-muted fw-normal">Rôle demandé</dt><dd class="mb-2 text-break fw-semibold">{{ d.role_demande }}</dd>
+        {% if d.role_demande == "AgMo" %}
+        <dt class="text-muted fw-normal">Entité</dt><dd class="mb-2 text-break fw-semibold">{{ d.entite|default:"—" }}</dd>
+        {% elif d.role_demande == "Responsable UCP" %}
+        <dt class="text-muted fw-normal">Code responsable</dt><dd class="mb-2 text-break fw-semibold">{{ d.responsable|default:"—" }}</dd>
+        {% endif %}
       </dl>
-      <hr><strong>Justification</strong><p class="mb-0">{{ d.justification|linebreaksbr|default:"—" }}</p>
+      <hr><strong>Justification</strong><p class="mb-0 text-break">{{ d.justification|linebreaksbr|default:"—" }}</p>
     </div></div>
-    <div class="card mt-3 border-danger"><div class="card-body">
+    <details class="card mt-3">
+      <summary class="p-3 text-danger fw-semibold">Refuser la demande</summary>
+      <div class="card-body pt-0">
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="refuser">
-        <label class="form-label small fw-semibold" for="motif">Refuser — motif envoyé au demandeur</label>
-        <textarea class="form-control mb-2" id="motif" name="motif_refus" rows="2"></textarea>
+        <label class="form-label small fw-semibold" for="motif">Motif du refus (obligatoire, envoyé par e-mail)</label>
+        <textarea class="form-control mb-2" id="motif" name="motif_refus" required rows="2"></textarea>
         <button class="btn btn-sm btn-outline-danger">Refuser la demande</button></form>
-    </div></div>
+    </div></details>
   </div>
-  <div class="col-lg-8">
-    <div class="card"><div class="card-header bg-white"><strong>Valider : créer le compte</strong> <span class="small text-muted">— vérifiez et ajustez</span></div><div class="card-body">
+  <div class="col-xl-8">
+    <div class="card"><div class="card-header bg-white"><strong>Valider la demande</strong> <span class="small text-muted">— vérifiez et ajustez</span></div><div class="card-body">
       <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="valider">
         {% include "comptes/_champs_compte.html" %}
-        <div class="text-end mt-3"><button class="btn btn-primary">Créer le compte et envoyer l'e-mail</button></div>
+        <div class="text-end mt-3"><button class="btn btn-primary">Valider, créer le compte et envoyer l'e-mail</button></div>
       </form>
     </div></div>
   </div>
 </div>
+{% include "comptes/_confirmation.html" with cible=d.email numero=d.pk %}
 {% endblock %}

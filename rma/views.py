@@ -1,5 +1,7 @@
 """Écran RMA : complétude et promptitude par région, district et mois, avec la carte des 24 régions."""
 
+from urllib.parse import urlencode
+
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
@@ -16,18 +18,8 @@ def _f(v):
 @login_required
 def tableau(request):
     periodes = services.periodes_disponibles()
-    p = {k: request.GET.get(k, "") for k in ("niveau", "type", "debut", "fin", "region", "district", "commune")}
-    if periodes and not p["debut"] and not p["fin"]:
-        # Par défaut : les 12 derniers mois disponibles.
-        p["debut"], p["fin"] = periodes[max(0, len(periodes) - 12)], periodes[-1]
+    p, region, district, commune = services.selection(request.GET, periodes)
     qs = services.filtrer(p)
-    district = ZoneAdmin.objects.filter(niveau=2, pcode=p["district"]).select_related("parent").first() if p["district"] else None
-    commune = ZoneAdmin.objects.filter(niveau=3, pcode=p["commune"], parent=district).first() if p["commune"] and district else None
-    if district:
-        p["region"] = district.parent.pcode  # la région vient toujours du district (RG11)
-    if not commune:
-        p["commune"] = ""
-    region = ZoneAdmin.objects.filter(niveau=1, pcode=p["region"]).first() if p["region"] else None
     regions = services.par_region(services.filtrer({**p, "region": ""}))
     districts = services.par_district(qs, region=p["region"] or None)
     communes = services.par_commune(services.filtrer({**p, "commune": ""}), district.pcode) if district else []
@@ -45,21 +37,28 @@ def tableau(request):
                                   "p": _f(c["promptitude"]), "recu": c["recu"], "attendu": c["attendu"]}
                      for c in communes if c["pcode"]} if district else {},
         "commune": p["commune"],
+        "couleur": p["couleur"],
         "fokontany": [{"nom": x["nom"], "pcode": x.get("pcode_officiel"), "x": x["x"], "y": x["y"], "c": _f(x["completude"]), "p": _f(x["promptitude"]),
                        "recu": x["recu"], "attendu": x["attendu"], "approche": x["position"] == "approchée"}
                       for x in structures if x["x"] is not None],
     }
     courbe = {"libelles": [m["libelle"] for m in mois], "completude": [_f(m["completude"]) for m in mois],
-              "promptitude": [_f(m["promptitude"]) for m in mois]}
+              "promptitude": [_f(m["promptitude"]) for m in mois],
+              "attendus": [m["attendu"] for m in mois], "recus": [m["recu"] for m in mois]}
     return render(request, "rma/tableau.html", {
         "p": p, "periodes": [(x, services.libelle_mois(x)) for x in periodes], "niveaux": services.NIVEAUX,
-        "t": services.total(qs), "regions": regions, "districts": districts, "region": region,
+        "t": services.total(qs), "couverture": services.couverture_communes(qs, p),
+        "regions": regions, "districts": districts, "region": region,
         "district": district, "commune": commune, "communes": communes, "structures": structures,
+        "options_districts": ZoneAdmin.objects.filter(niveau=2, parent=region).order_by("nom") if region else [],
+        "options_communes": ZoneAdmin.objects.filter(niveau=3, parent=district).order_by("nom") if district else [],
+        "couleurs": services.COULEURS_CARTE,
         "nb_positionnes": sum(1 for x in structures if x["x"] is not None),
         "nb_fokontany": sum(1 for x in structures if x["niveau"] == "communautaire"),
-        "base_qs": "&".join(f"{k}={p[k]}" for k in ("niveau", "type", "debut", "fin") if p[k]),
+        "base_qs": urlencode({k: p[k] for k in ("niveau", "type", "debut", "fin", "couleur") if p[k]}),
         "difficiles": services.structures_en_difficulte(qs),
         "carte": carte, "courbe": courbe,
+        "mois_rma": [(m, m["attendu"] - m["recu"]) for m in mois],
         "libelle_debut": services.libelle_mois(p["debut"]), "libelle_fin": services.libelle_mois(p["fin"]),
         "dernier_import": Import.objects.filter(type="rma").order_by("-date").first(),
     })

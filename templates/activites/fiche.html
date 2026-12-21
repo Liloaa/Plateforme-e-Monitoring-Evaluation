@@ -2,10 +2,10 @@
 {% load eme %}
 {% block titre %}{{ a.code_tom2pro }}{% endblock %}
 {% block contenu %}
-<nav class="small mb-2"><a href="{% url 'mes_activites' %}">← Mes activités</a></nav>
+<nav class="small mb-2" aria-label="Retour"><a href="{{ url_retour }}">← {{ libelle_retour }}</a></nav>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
   <div>
-    <h1 class="h4 mb-1">{{ a.code_tom2pro }} · {{ a.intitule|truncatechars:140 }}</h1>
+    <h1 class="h4 mb-1 text-break">{{ a.code_tom2pro }} · {{ a.intitule }}</h1>
     <div class="text-muted small">{{ a.intervention.module }} › {{ a.intervention }} · Type {{ a.type.code }} · AgMo {{ a.entite_agmo }} · Responsable {{ a.responsable_pr }}</div>
     <div class="small mt-1"><span class="text-muted">Localisation :</span> {% firstof a.localisation "non renseignée" %}{% if est_admin %} · <a href="{% url 'modifier_activite' a.code_tom2pro %}">modifier</a>{% endif %}</div>
   </div>
@@ -14,6 +14,17 @@
     {% if saisies_en_attente %}<div class="small text-warning-emphasis">{{ saisies_en_attente }} saisie{{ saisies_en_attente|pluralize }} en attente de validation</div>{% endif %}
   </div>
 </div>
+
+<nav class="d-flex gap-2 flex-wrap mb-3 no-print" aria-label="Sections de la fiche">
+  <a class="btn btn-sm btn-outline-primary" href="#taches">Tâches</a>
+  <a class="btn btn-sm btn-outline-primary" href="#finances">Suivi financier</a>
+  <a class="btn btn-sm btn-outline-primary" href="#indicateur">Indicateur</a>
+  {% if gantt %}<a class="btn btn-sm btn-outline-primary" href="#gantt">Gantt</a>{% endif %}
+  <a class="btn btn-sm btn-outline-primary" href="#historique">Historique</a>
+</nav>
+{% if propositions_visibles %}
+<div class="alert alert-warning py-2 small">Les champs montrent vos propositions en attente de validation. Les tableaux de bord, les taux et les alertes utilisent les valeurs officielles jusqu'à la validation du Responsable UCP.</div>
+{% endif %}
 
 {% if saisies_renvoyees %}
 <div class="alert alert-danger">
@@ -68,18 +79,19 @@
 </div>
 
 <div class="row g-3 mb-4">
-  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Budget (USD)</div><div class="valeur">{{ a.budget_pluriannuel|montant }}</div></div></div></div>
-  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Réalisation cumulée</div><div class="valeur">{{ a.realisation_cumulee|montant }}</div></div></div></div>
-  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Budget restant</div><div class="valeur {% if a.budget_restant < 0 %}text-danger{% endif %}">{{ a.budget_restant|montant }}</div></div></div></div>
-  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Absorption</div><div class="valeur text-{{ a.taux_absorption|couleur_absorption }}">{{ a.taux_absorption|pourcent }}</div></div></div></div>
-  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Réalisation physique</div><div class="valeur text-{{ a.taux_physique|couleur_taux }}">{{ a.taux_physique|pourcent }}</div></div></div></div>
-  <div class="col-6 col-lg-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Forecast (reste à dépenser)</div><div class="valeur">{{ a.forecast_effectif|montant }}</div></div></div></div>
+  <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Budget (USD)</div><div class="valeur">{{ a.budget_pluriannuel|montant }}</div></div></div></div>
+  <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Réalisation cumulée</div><div class="valeur">{{ a.realisation_cumulee|montant }}</div></div></div></div>
+  <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Budget restant</div><div class="valeur {% if a.budget_restant < 0 %}text-danger{% endif %}">{{ a.budget_restant|montant }}</div></div></div></div>
+  <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Absorption</div><div class="valeur text-{{ a.taux_absorption|couleur_absorption }}">{{ a.taux_absorption|pourcent }}</div></div></div></div>
+  <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Réalisation physique</div><div class="valeur text-{{ a.taux_physique|couleur_taux }}">{{ a.taux_physique|pourcent }}</div>{% if a.contribution_module is not None %}<div class="small text-muted" title="(résultat / cible) × budget de l'activité / budget du module : part de ce taux dans le taux pondéré du module">Contribution au module : {{ a.contribution_module|pourcent }}</div>{% endif %}</div></div></div>
+  <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Forecast (reste à dépenser)</div><div class="valeur">{{ a.forecast_effectif|montant }}</div></div></div></div>
 </div>
+
 
 <div class="row g-4">
   <div class="col-xl-7">
     <div class="card">
-      <div class="card-header bg-white"><strong>Tâches</strong> <span class="text-muted small">— planification (UC08) et réalisation (UC09)</span></div>
+      <div class="card-header bg-white"><strong id="taches" tabindex="-1" class="section-activite">Tâches</strong> <span class="text-muted small">— dates prévues et réalisées</span></div>
       <form method="post">{% csrf_token %}
         <input type="hidden" name="action" value="taches">
         {{ formset.management_form }}
@@ -93,8 +105,8 @@
           </div>
         {% endif %}
         {% if formset.non_form_errors %}<div class="alert alert-danger m-3">{{ formset.non_form_errors }}</div>{% endif %}
-        <div class="table-responsive">
-        <table class="table table-sm mb-0">
+        <div class="table-defilement" role="region" aria-label="Étapes de l’activité" tabindex="0">
+        <table class="table table-entetes-fixes table-sm mb-0">
           <thead class="table-light"><tr><th>Étape</th><th>Statut associé</th><th>Date prévue</th><th>Date réalisée</th><th>Observation</th><th class="text-end">Retard</th></tr></thead>
           <tbody>
           {% for f, t in lignes %}
@@ -122,7 +134,7 @@
 
   <div class="col-xl-5">
     <div class="card mb-3">
-      <div class="card-header bg-white"><strong>Suivi financier</strong> <span class="text-muted small">— colonnes M et P de Suivi_Activités</span></div>
+      <div class="card-header bg-white"><strong id="finances" tabindex="-1" class="section-activite">Suivi financier</strong></div>
       <div class="card-body">
         <form method="post" novalidate>{% csrf_token %}
           <input type="hidden" name="action" value="financier">
@@ -152,7 +164,7 @@
       </div>
     </div>
     <div class="card">
-      <div class="card-header bg-white"><strong>Indicateur</strong> <span class="text-muted small">— UC10 et UC11</span></div>
+      <div class="card-header bg-white"><strong id="indicateur" tabindex="-1" class="section-activite">Indicateur</strong></div>
       <div class="card-body">
         <p class="mb-2"><span class="text-muted small">Indicateur de processus</span><br>{{ a.indicateur_processus|default:"—" }}</p>
         {% if cible_en_attente %}
@@ -189,7 +201,7 @@
 {% include "activites/_gantt.html" %}
 
 <div class="card mt-4"><div class="card-header bg-white d-flex justify-content-between">
-  <strong>Historique des modifications</strong><span class="small text-muted">activité et tâches — 40 dernières</span></div>
-  <div class="table-responsive" style="max-height: 420px">{% include "journal/_lignes.html" with lignes=historique %}</div>
+  <strong id="historique" tabindex="-1" class="section-activite">Historique des modifications</strong><span class="small text-muted">activité et tâches — 40 dernières</span></div>
+  <div class="table-defilement" style="--table-hauteur-max: 420px" role="region" aria-label="Historique de l’activité" tabindex="0">{% include "journal/_lignes.html" with lignes=historique %}</div>
 </div>
 {% endblock %}

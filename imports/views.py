@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from activites.services import est_admin
@@ -54,8 +55,17 @@ def tache(request, pk):
     _admin(request)
     t = get_object_or_404(TacheFond, pk=pk)
     suite = TacheFond.objects.filter(type=TacheFond.IMPORT_RMA, parametres__controle=t.pk).first()
+    destinations = {
+        "taches": "Tâches de fond",
+        "alertes": "Alertes du lundi",
+        "rma_importer": "Importer les RMA",
+    }
+    origine = request.GET.get("origine")
+    if origine not in destinations:
+        origine = "taches" if t.type == TacheFond.ALERTES else "rma_importer"
     return render(request, "imports/tache.html", {
         "t": t, "r": t.rapport, "actif": taches.executeur_actif(), "suite": suite,
+        "url_retour": reverse(origine), "libelle_retour": destinations[origine],
         "peut_confirmer": (t.type == TacheFond.CONTROLE_RMA and t.etat == TacheFond.TERMINEE
                            and not t.rapport.get("erreurs") and suite is None
                            and Path(t.parametres.get("chemin", "")).exists()),
@@ -69,10 +79,10 @@ def confirmer(request, pk):
     t = get_object_or_404(TacheFond, pk=pk, type=TacheFond.CONTROLE_RMA, etat=TacheFond.TERMINEE)
     if t.rapport.get("erreurs") or TacheFond.objects.filter(parametres__controle=t.pk).exists():
         messages.error(request, "Ce contrôle ne peut pas être confirmé.")
-        return redirect("tache", pk=t.pk)
+        return redirect(reverse("tache", kwargs={"pk": t.pk}, query=request.GET))
     suite = taches.creer(TacheFond.IMPORT_RMA, request.user, chemin=t.parametres["chemin"],
                          nom=t.parametres.get("nom", ""), controle=t.pk)
-    return redirect("tache", pk=suite.pk)
+    return redirect(reverse("tache", kwargs={"pk": suite.pk}, query=request.GET))
 
 
 @login_required

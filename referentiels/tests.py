@@ -120,10 +120,11 @@ class ParametrageTests(BaseActivite):
         self.assertFalse(self.activite.taches.filter(etape__ordre=11).exists())
 
     def test_parametres(self):
-        self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "80", "delai_attente": "5"})
+        self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "80", "delai_attente": "5", "objectif_absorption": "75"})
         self.assertEqual(Parametre.lire(self.prog, Parametre.SEUIL_ECARTS), "80")
         self.assertEqual(Parametre.lire(self.prog, Parametre.DELAI_ATTENTE_ALERTE), "5")
-        self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "100", "delai_attente": "7"})
+        self.assertEqual(Parametre.lire(self.prog, Parametre.OBJECTIF_ABSORPTION), "75")
+        self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "100", "delai_attente": "7", "objectif_absorption": "80"})
         self.assertEqual(Parametre.lire(self.prog, Parametre.SEUIL_ECARTS), "100")
-        r = self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "150", "delai_attente": "7"})
+        r = self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "150", "delai_attente": "7", "objectif_absorption": "80"})
         self.assertEqual(r.status_code, 200)

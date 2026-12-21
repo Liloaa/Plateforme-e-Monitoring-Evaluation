@@ -7,9 +7,11 @@ import os
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
+import openpyxl
 from django.conf import settings
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from unittest import skipUnless
 
 from activites.models import Activite, Tache
@@ -92,3 +94,16 @@ class NettoyageTests(TestCase):
         importer_listes_taches(FICHIER)
         importer_plan_suivi(FICHIER)
         self.assertFalse(Activite.objects.filter(details__iexact="nan").exists())
+
+
+class FormatListesTachesTests(SimpleTestCase):
+    def test_message_pour_la_variante_avec_une_liste_commune_de_statuts(self):
+        from .lecteurs import FormatInvalide, LecteurListesTaches
+
+        with TemporaryDirectory() as dossier:
+            chemin = Path(dossier) / "ancienne-edition.xlsx"
+            wb = openpyxl.Workbook()
+            wb.active.title = "Listes_Taches_Rectifiees"
+            wb.save(chemin)
+            with self.assertRaisesMessage(FormatInvalide, "Utilisez le Plan-Suivi avec « Listes_Taches »"):
+                LecteurListesTaches(chemin)

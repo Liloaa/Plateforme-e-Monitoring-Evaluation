@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from activites.services import est_admin
 from journal.models import Evenement, noter
-from referentiels.choix import EtatCompte, Role
+from referentiels.choix import EtatCompte
 
 from . import securite
 from .models import DemandeCompte, Utilisateur
@@ -106,8 +106,10 @@ def signaler_mdp_oublie(email, request=None):
 def controler_roles(user, exclure_pk=None):
     """user : instance (pas forcément enregistrée) avec ses rôles. Lève ValidationError."""
     erreurs = {}
-    if not (user.est_admin_eme or user.est_agmo or user.est_responsable_ucp or user.is_superuser):
-        erreurs["roles"] = ["Choisissez au moins un rôle."]
+    if len(user.roles) != 1 and not (user.is_superuser and not user.roles):
+        erreurs["role"] = ["Choisissez un seul rôle."]
+    if user.is_superuser and (user.est_agmo or user.est_responsable_ucp):
+        erreurs["role"] = ["Un superutilisateur conserve le rôle Administrateur."]
     if user.est_agmo:
         if not user.entite_id:
             erreurs["entite"] = ["Un AgMo est rattaché à une entité."]
@@ -135,9 +137,19 @@ def _message_bienvenue(user, mdp, request):
 
 # --- Actions de l'administrateur -------------------------------------------------------------
 
+def _verrouiller_demande(demande):
+    etat = DemandeCompte.objects.select_for_update().get(pk=demande.pk).etat
+    if etat != EtatCompte.EN_ATTENTE:
+        raise ValidationError("Cette demande a déjà été traitée.")
+
+
 @transaction.atomic
 def creer_compte(admin, user, mdp, request=None, demande=None):
     _exiger_admin(admin)
+    if demande:
+        _verrouiller_demande(demande)
+        if user.est_admin_eme or user.is_superuser:
+            raise ValidationError({"role": ["Choisissez AgMo ou Responsable UCP."]})
     if Utilisateur.objects.filter(email__iexact=user.email).exists():
         raise ValidationError({"email": ["Un compte existe déjà avec cet e-mail."]})
     controler_roles(user)
@@ -154,33 +166,80 @@ def creer_compte(admin, user, mdp, request=None, demande=None):
     return user
 
 
+@transaction.atomic
 def refuser_demande(admin, demande, motif, request=None):
     _exiger_admin(admin)
+    _verrouiller_demande(demande)
     motif = (motif or "").strip()
     if not motif:
         raise ValidationError({"motif_refus": ["Indiquez le motif du refus : il est envoyé au demandeur."]})
     demande.etat, demande.motif_refus = EtatCompte.REFUSE, motif
     demande.traitee_par, demande.date_traitement = admin, timezone.now()
     demande.save()
+    noter(Evenement.COMPTE, request, acteur=admin, detail=f"Demande n°{demande.pk} refusée")
     return _envoyer("demande de compte refusée",
              f"Bonjour {demande.prenom or demande.nom},\n\nVotre demande de compte e-M&E n'a pas été acceptée.\n"
              f"Motif : {motif}\n", [demande.email])
 
 
+def motif_suppression_interdite(admin, user):
+    """Conserver les comptes utilisés, y compris les liens masqués dans Django."""
+    _exiger_admin(admin)
+    if admin.pk == user.pk:
+        return "Vous ne pouvez pas supprimer votre propre compte."
+    if est_admin(user) and not admins_actifs().exclude(pk=user.pk).exists():
+        return "Le dernier administrateur actif doit être conservé."
+    if user.last_login or user.double_auth_active or user.codes_secours or not user.doit_changer_mdp:
+        return "Ce compte a déjà été utilisé. Désactivez-le pour conserver son historique."
+    if user.evenements.filter(type__in=[Evenement.CONNEXION, Evenement.DOUBLE_AUTH]).exists():
+        return "Ce compte possède un historique de connexion."
+    for rel in Utilisateur._meta.get_fields(include_hidden=True):
+        if not rel.auto_created or not (rel.one_to_many or rel.one_to_one):
+            continue
+        # Le journal conserve l’identifiant et la demande conserve la décision.
+        if (rel.related_model, rel.field.name) in (
+            (Evenement, "utilisateur"), (DemandeCompte, "compte"),
+        ):
+            continue
+        if rel.related_model._base_manager.filter(**{rel.field.name: user}).exists():
+            return "Des données sont liées à ce compte. Désactivez-le pour préserver l’historique."
+    return ""
+
+
+@transaction.atomic
+def supprimer_compte(admin, user, identifiant, request=None):
+    _exiger_admin(admin)
+    cible = Utilisateur.objects.select_for_update().filter(pk=user.pk).first()
+    if cible is None:
+        raise ValidationError("Ce compte a déjà été supprimé.")
+    motif = motif_suppression_interdite(admin, cible)
+    if motif:
+        raise ValidationError(motif)
+    if identifiant != cible.username:
+        raise ValidationError("L’identifiant de confirmation ne correspond pas au compte.")
+    nom, numero = cible.username, cible.pk
+    cible.delete()
+    noter(Evenement.COMPTE, request, acteur=admin, identifiant=nom,
+          detail=f"Compte inutilisé n°{numero} supprimé définitivement")
+
+
+@transaction.atomic
 def modifier_compte(admin, user, request=None):
     _exiger_admin(admin)
     controler_roles(user)
     if not (user.est_admin_eme or user.is_superuser):
         _garder_un_admin(user)
-    user.save()
+    user.save(update_fields=["username", "first_name", "last_name", "telephone", "email",
+                             "est_admin_eme", "est_agmo", "est_responsable_ucp", "entite", "responsable"])
     noter(Evenement.COMPTE, request, utilisateur=user, identifiant=user.username, acteur=admin, detail="Compte modifié")
 
 
 def _garder_un_admin(user):
-    if admins_actifs().exclude(pk=user.pk).count() == 0:
+    if not list(admins_actifs().select_for_update().exclude(pk=user.pk).values_list("pk", flat=True)):
         raise ValidationError("Impossible : ce compte est le dernier administrateur actif.")
 
 
+@transaction.atomic
 def desactiver(admin, user, request=None):
     _exiger_admin(admin)
     if user == admin:
@@ -227,8 +286,3 @@ def deverrouiller(admin, user, request=None):
     _exiger_admin(admin)
     securite.remettre_a_zero(user)
     noter(Evenement.COMPTE, request, utilisateur=user, identifiant=user.username, acteur=admin, detail="Compte déverrouillé")
-
-
-def role_vers_champs(role):
-    return {Role.AGMO: {"est_agmo": True}, Role.RESPONSABLE_UCP: {"est_responsable_ucp": True},
-            Role.ADMINISTRATEUR: {"est_admin_eme": True}}.get(role, {})

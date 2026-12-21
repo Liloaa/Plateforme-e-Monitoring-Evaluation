@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
+from django.db.models.deletion import ProtectedError, RestrictedError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -18,6 +19,14 @@ from .models import DemandeCompte, Utilisateur
 def _admin(request):
     if not est_admin(request.user):
         raise PermissionDenied("Réservé à l'administrateur e-M&E.")
+
+
+def _confirmation(request, actions, pk):
+    if request.method != "POST":
+        return
+    action = request.POST.get("action")
+    if action not in actions or request.POST.get("confirmation") != f"{action}:{pk}":
+        raise PermissionDenied("Confirmation manquante. Rechargez la fiche et confirmez l’action.")
 
 
 def _erreurs(form, e):
@@ -68,18 +77,19 @@ def _resultat_email(request, u, mdp, quoi):
 def _initial_depuis_demande(d):
     return {"username": services.identifiant_propose(d.prenom, d.nom), "first_name": d.prenom, "last_name": d.nom, "email": d.email,
             "telephone": d.telephone, "entite": d.entite_id, "responsable": d.responsable_id,
-            **services.role_vers_champs(d.role_demande)}
+            "role": d.role_demande}
 
 
 @login_required
 def demande(request, pk):
     _admin(request)
+    _confirmation(request, {"valider", "refuser"}, pk)
     d = get_object_or_404(DemandeCompte.objects.select_related("entite", "responsable"), pk=pk)
     if d.etat != EtatCompte.EN_ATTENTE:
         messages.info(request, f"Cette demande est déjà traitée ({d.etat}).")
         return redirect("comptes")
     form = CompteForm(request.POST if request.POST.get("action") == "valider" else None,
-                      initial=_initial_depuis_demande(d), creation=True)
+                      initial=_initial_depuis_demande(d), creation=True, validation=True)
     if request.method == "POST" and request.POST.get("action") == "refuser":
         try:
             envoye, raison = services.refuser_demande(request.user, d, request.POST.get("motif_refus"), request)
@@ -105,6 +115,7 @@ def demande(request, pk):
 @login_required
 def nouveau(request):
     _admin(request)
+    _confirmation(request, {"creer"}, "nouveau")
     form = CompteForm(request.POST or None, creation=True)
     if request.method == "POST" and form.is_valid():
         try:
@@ -120,6 +131,7 @@ def nouveau(request):
 @login_required
 def compte(request, pk):
     _admin(request)
+    _confirmation(request, {"modifier", "mdp"}, pk)
     u = get_object_or_404(Utilisateur, pk=pk)
     form = CompteForm(request.POST if request.POST.get("action") == "modifier" else None, instance=u)
     form_mdp = MdpTemporaireForm(request.POST if request.POST.get("action") == "mdp" else None, user=u)
@@ -137,8 +149,11 @@ def compte(request, pk):
                 return redirect("comptes_compte", pk=u.pk)
         except ValidationError as e:
             _erreurs(form if action == "modifier" else form_mdp, e)
-            u.refresh_from_db()
+    # La validation du ModelForm peut modifier l’instance en mémoire même en cas d’erreur.
+    if form.is_bound:
+        u.refresh_from_db()
     return render(request, "comptes/gestion_compte.html", {
+        "motif_suppression": services.motif_suppression_interdite(request.user, u),
         "form": form, "form_mdp": form_mdp, "u": u, "creation": False,
         "evenements": Evenement.objects.filter(utilisateur=u).select_related("acteur")[:15],
     })
@@ -157,8 +172,18 @@ def action(request, pk):
                                                               "l'utilisateur scannera un nouveau QR code."),
         "deverrouiller": (services.deverrouiller, "Compte déverrouillé."),
     }
-    if a not in actions:
-        raise PermissionDenied
+    _confirmation(request, {*actions, "supprimer"}, pk)
+    if a == "supprimer":
+        try:
+            services.supprimer_compte(request.user, u, request.POST.get("identifiant_confirmation"), request)
+        except (ProtectedError, RestrictedError):
+            messages.error(request, "Ce compte est lié à des données protégées. Utilisez la désactivation.")
+        except ValidationError as e:
+            messages.error(request, " ".join(e.messages))
+        else:
+            messages.success(request, f"Compte {u.username} supprimé.")
+            return redirect("comptes")
+        return redirect("comptes_compte", pk=pk)
     fonction, message = actions[a]
     try:
         fonction(request.user, u, request)

@@ -5,10 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titre %}e-M&amp;E{% endblock %} · UCP</title>
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'css/variante-c.css' %}" rel="stylesheet">
   <style>
-    body { background: #f5f7fa; }
-    .navbar-brand { font-weight: 600; letter-spacing: .02em; }
-    .carte-chiffre .valeur { font-size: 1.6rem; font-weight: 600; }
     .table td, .table th { vertical-align: middle; }
     .intitule { max-width: 32rem; }
     .badge { font-weight: 500; }
@@ -61,66 +59,9 @@
   </style>
 </head>
 <body>
-<nav class="navbar navbar-expand-lg navbar-dark" style="background:#1F3864">
-  <div class="container-fluid">
-    <a class="navbar-brand" href="{% url 'accueil' %}">e-M&amp;E</a>
-    {% if user.is_authenticated and acces_complet %}
-    <div class="navbar-nav me-auto">
-      <a class="nav-link {% if request.resolver_match.url_name == 'mes_activites' %}active{% endif %}"
-         href="{% url 'mes_activites' %}">Mes activités</a>
-      <a class="nav-link {% if 'tableau_de_bord' in request.resolver_match.url_name %}active{% endif %}"
-         href="{% url 'tableau_de_bord' %}">Tableau de bord</a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'tableau_taches' %}active{% endif %}"
-         href="{% url 'tableau_taches' %}">Tâches</a>
-      <a class="nav-link {% if 'budget' in request.resolver_match.url_name %}active{% endif %}"
-         href="{% url 'budget_tableau' %}">Budget GC7</a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'rma' %}active{% endif %}"
-         href="{% url 'rma' %}">RMA</a>
-      <a class="nav-link {% if 'recommandation' in request.resolver_match.url_name %}active{% endif %}"
-         href="{% url 'recommandations' %}">Recommandations {% if nb_a_cloturer %}<span class="badge rounded-pill text-bg-warning" title="Clôtures proposées à décider">{{ nb_a_cloturer }}</span>{% endif %}</a>
-      {% if peut_voir_a_valider %}
-      <a class="nav-link {% if request.resolver_match.url_name == 'a_valider' %}active{% endif %}" href="{% url 'a_valider' %}">
-        À valider {% if nb_a_valider %}<span class="badge rounded-pill text-bg-warning">{{ nb_a_valider }}</span>{% endif %}</a>
-      {% endif %}
-      {% if user.is_superuser or user.est_admin_eme %}
-      <div class="nav-item dropdown">
-        {% with n=request.resolver_match.url_name %}<a class="nav-link dropdown-toggle {% if n == 'gestion_activites' or n == 'nouvelle_activite' or n == 'modifier_activite' or n == 'budget_import' or n == 'rma_importer' or n == 'taches' or n == 'tache' or n == 'alertes' or 'parametrage' in n or 'comptes' in n or n == 'journal_securite' or n == 'journal_modifications' %}active{% endif %}"
-           href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Administration {% if nb_demandes %}<span class="badge rounded-pill text-bg-warning">{{ nb_demandes }}</span>{% endif %}</a>{% endwith %}
-        <ul class="dropdown-menu">
-          <li><a class="dropdown-item" href="{% url 'comptes' %}">Comptes {% if nb_demandes %}<span class="badge rounded-pill text-bg-warning">{{ nb_demandes }}</span>{% endif %}</a></li>
-          <li><a class="dropdown-item" href="{% url 'journal_modifications' %}">Journal des modifications</a></li>
-          <li><a class="dropdown-item" href="{% url 'journal_securite' %}">Journal de sécurité</a></li>
-          <li><hr class="dropdown-divider"></li>
-          <li><a class="dropdown-item" href="{% url 'public' %}">Tableau de bord public (aperçu)</a></li>
-          <li><hr class="dropdown-divider"></li>
-          <li><a class="dropdown-item" href="{% url 'gestion_activites' %}">Gestion des activités</a></li>
-          <li><a class="dropdown-item" href="{% url 'parametrage' %}">Paramétrage</a></li>
-          <li><a class="dropdown-item" href="{% url 'budget_import' %}">Importer un fichier GC7</a></li>
-          <li><a class="dropdown-item" href="{% url 'rma_importer' %}">Importer les RMA</a></li>
-          <li><a class="dropdown-item" href="{% url 'alertes' %}">Alertes du lundi</a></li>
-          <li><a class="dropdown-item" href="{% url 'taches' %}">Tâches de fond</a></li>
-          <li><hr class="dropdown-divider"></li>
-          <li><a class="dropdown-item" href="{% url 'admin:index' %}">Interface technique Django</a></li>
-        </ul>
-      </div>
-      {% endif %}
-    </div>
-    {% endif %}
-    {% if user.is_authenticated %}
-    {% if not acces_complet %}<div class="me-auto"></div>{% endif %}
-    <span class="navbar-text text-white-50 me-3 small">
-      {% if acces_complet %}<a class="text-white-50" href="{% url 'mon_compte' %}" title="Mon compte">{{ user.get_full_name|default:user.username }}</a>{% else %}{{ user.get_full_name|default:user.username }}{% endif %}
-      {% if user.is_superuser or user.est_admin_eme %}· Administrateur{% endif %}
-      {% if user.est_agmo %}· AgMo {{ user.entite }}{% endif %}
-      {% if user.est_responsable_ucp %}· Responsable UCP {{ user.responsable }}{% endif %}
-    </span>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}
-      <button class="btn btn-sm btn-light">Déconnexion</button>
-    </form>
-    {% endif %}
-  </div>
-</nav>
-<main class="container-fluid py-4 px-4">
+<div class="app-shell{% if user.is_authenticated and acces_complet %} app-shell-authenticated{% endif %}">
+  {% include "_navigation.html" %}
+<main id="contenu" class="container-fluid app-content">
   {% for m in messages %}
     <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} alert-dismissible fade show">
       {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
@@ -128,6 +69,7 @@
   {% endfor %}
   {% block contenu %}{% endblock %}
 </main>
+</div>
 <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
 <script>
   /* Graphiques Chart.js : se redimensionner à la largeur de la page imprimée (et revenir ensuite). */

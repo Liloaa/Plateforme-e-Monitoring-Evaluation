@@ -1,0 +1,19 @@
+{{ f.label_tag }}
+<div class="input-group">
+  {{ f }}
+  <button type="button" class="btn btn-outline-secondary" aria-controls="{{ f.auto_id }}" hidden>Afficher</button>
+</div>
+{% if f.help_text %}<div class="form-text" id="{{ f.auto_id }}_helptext">{{ f.help_text }}</div>{% endif %}
+{% if f.errors %}<div class="text-danger small" id="{{ f.auto_id }}_error" role="alert">{{ f.errors|join:" " }}</div>{% endif %}
+<script>
+(() => {
+  const champ = document.getElementById("{{ f.auto_id }}");
+  const bouton = champ.nextElementSibling;
+  bouton.hidden = false;
+  bouton.addEventListener("click", () => {
+    const afficher = champ.type === "password";
+    champ.type = afficher ? "text" : "password";
+    bouton.textContent = afficher ? "Masquer" : "Afficher";
+  });
+})();
+</script>

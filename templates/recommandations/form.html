@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block titre %}{% if r %}Modifier la recommandation {{ r.numero }}{% else %}Nouvelle recommandation{% endif %}{% endblock %}
 {% block contenu %}
-<nav class="small mb-2"><a href="{% if r %}{% url 'recommandation' r.pk %}{% else %}{% url 'recommandations' %}{% endif %}">← Retour</a></nav>
+<nav class="small mb-2" aria-label="Retour">
+  {% if r %}<a href="{% url 'recommandation' r.pk %}{% querystring %}">← Recommandation n°{{ r.numero }}</a>
+  {% else %}<a href="{% url 'recommandations' %}{% querystring %}">← Recommandations</a>{% endif %}
+</nav>
 <h1 class="h3 mb-3">{% if r %}Modifier la recommandation n°{{ r.numero }}{% else %}Nouvelle recommandation{% endif %}</h1>
 <form method="post" novalidate>{% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
@@ -28,7 +31,7 @@
         {% endif %}{% endfor %}
       </div></div>
       <div class="d-flex gap-2 justify-content-end">
-        <a class="btn btn-outline-secondary" href="{% if r %}{% url 'recommandation' r.pk %}{% else %}{% url 'recommandations' %}{% endif %}">Annuler</a>
+        <a class="btn btn-outline-secondary" href="{% if r %}{% url 'recommandation' r.pk %}{% else %}{% url 'recommandations' %}{% endif %}{% querystring %}">Annuler</a>
         <button class="btn btn-primary">Enregistrer</button>
       </div>
     </div>

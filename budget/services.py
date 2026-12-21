@@ -28,6 +28,48 @@ def lignes_visibles(user, programme=None):
     return qs.filter(activite__in=activites_visibles(user))
 
 
+def filtres_gc7(params):
+    from tableaux_de_bord.views import valeurs
+    return {cle: valeurs(params, cle) for cle in ("module", "groupe", "element", "periode")}
+
+
+def filtrer_lignes_gc7(qs, filtres):
+    for cle, champ in (("module", "activite__intervention__module_id"),
+                       ("groupe", "activite__element_cout__groupe__code"),
+                       ("element", "activite__element_cout__code")):
+        if filtres[cle]:
+            options = filtres[cle]
+            if cle == "module":
+                options = [int(v) for v in options if v.isascii() and v.isdecimal()]
+            qs = qs.filter(**{f"{champ}__in": options})
+    return qs
+
+
+def selection_lignes(lignes, params):
+    """Même sélection pour la liste GC7 et son export Excel."""
+    vue = params.get("vue", "")
+    texte = params.get("q", "").strip().casefold()
+    for ligne in lignes:
+        if vue != "toutes" and not ligne_utile(ligne):
+            continue
+        if vue == "ecarts":
+            montant = ecart(ligne)
+            if montant is None or abs(montant) <= SEUIL_ECART:
+                continue
+        if vue == "a_expliquer" and not a_expliquer(ligne):
+            continue
+        if vue == "sans_activite" and ligne.activite_id:
+            continue
+        if texte and texte not in ligne.code.casefold() and texte not in ligne.libelle.casefold():
+            continue
+        yield ligne
+
+
+def periodes_affichees(periodes, filtres):
+    selection = [p for p in periodes if p.code in filtres["periode"]]
+    return selection or periodes
+
+
 def peut_modifier(user, ligne):
     """Corrections et explications : administrateur ou Responsable UCP de l'activité."""
     return est_admin(user) or (ligne.activite_id is not None and peut_valider(user, ligne.activite))

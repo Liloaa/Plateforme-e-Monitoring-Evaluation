@@ -31,10 +31,13 @@ def activites(request):
         ("Budget pluriannuel", "montant"), ("Réalisation cumulée", "montant"), ("Budget restant", "montant"),
         ("% Absorption", "taux"), ("Forecast (reste à dépenser)", "montant"), ("Réalisation prévisionnelle", "montant"),
         ("Indicateur de processus", "long", 35), ("Cible", "nombre"), ("Résultat réalisé", "nombre"),
-        ("% Réalisation physique", "taux"), ("Statut", "texte", 13), ("Délai", "texte", 13), ("Tâches en retard", "entier"),
+        ("% Réalisation physique", "taux"), ("Contribution au module", "taux"), ("Statut", "texte", 13), ("Délai", "texte", 13), ("Tâches en retard", "entier"),
         ("Détails", "long", 40), ("Cause des écarts", "long", 40), ("Mesure d'atténuation", "long", 40),
         ("Localisation", "long", 30),
     ]
+    from django.db.models import Sum
+    budgets_modules = dict(Activite.objects.filter(archivee=False).values("intervention__module_id")
+                           .annotate(s=Sum("budget_pluriannuel")).values_list("intervention__module_id", "s"))
     lignes = []
     for a in qs:
         retard = sum(1 for t in a.taches.all() if t.date_prevue and not t.date_realisation and t.date_prevue < aujourd_hui
@@ -44,7 +47,7 @@ def activites(request):
             str(a.element_cout.groupe), str(a.element_cout), a.type.code, str(a.responsable_pr), str(a.entite_sr or ""),
             str(a.entite_agmo), a.budget_pluriannuel, a.realisation_cumulee, a.budget_restant(), a.taux_absorption(),
             a.forecast_effectif(), a.realisation_previsionnelle(), a.indicateur_processus, a.cible, a.resultat_realise,
-            a.taux_physique(), a.statut, a.delai, retard, a.details, a.cause_ecarts, a.mesure_attenuation,
+            a.taux_physique(), a.contribution_module(budgets_modules.get(a.intervention.module_id, 0)), a.statut, a.delai, retard, a.details, a.cause_ecarts, a.mesure_attenuation,
             a.localisation,
         ])
     somme = lambda attr: sum((getattr(a, attr) for a in qs), 0)
@@ -56,7 +59,8 @@ def activites(request):
     entete = excel.contexte("Suivi des activités", request,
                             {"Recherche": q, "Statut": ", ".join(statut), "Délai": ", ".join(delai), "Module": ", ".join(module),
                              "Groupe": request.GET.get("groupe"), "AGMO": request.GET.get("agmo"),
-                             "Responsable": request.GET.get("responsable"), "Région": request.GET.get("region")})
+                             "Responsable": request.GET.get("responsable"), "Région": request.GET.get("region"),
+                             "Type d’activité": ", ".join(request.GET.getlist("type"))})
     excel.feuille(wb, "Suivi_Activités", colonnes, lignes, entete=entete, total=total)
     taches = []
     for a in qs:
@@ -73,8 +77,8 @@ def activites(request):
 
 @login_required
 def tableau_de_bord(request):
-    from tableaux_de_bord.views import FILTRES, calculer, choix_regions
-    params = {k: request.GET.get(k, "") for k in FILTRES}
+    from tableaux_de_bord.views import calculer, choix_regions, parametres_filtres
+    params = parametres_filtres(request.GET)
     _, t, tableaux, _ = calculer(params)
     wb = excel.classeur()
     entete = excel.contexte("Tableau de bord technico-financier", request,
@@ -82,7 +86,8 @@ def tableau_de_bord(request):
                              "Responsable": params["responsable"],
                              "Région": ", ".join(dict(choix_regions()).get(r, r) for r in params["region"].split(",") if r),
                              "District": params["district"], "Élément de coût": params["element"],
-                             "Période": params["periode"], "Couleur": params["couleur"]})
+                             "Période": params["periode"], "Couleur": params["couleur"],
+                             "Type d’activité": params["type"], "Statut": params["statut"]})
     synthese = [
         ("Budget pluriannuel", t["budget_pluriannuel"], "montant"), ("Réalisation cumulée", t["realisation_cumulee"], "montant"),
         ("% Absorption", t["taux_absorption"], "taux"), ("Budget restant", t["budget_restant"], "montant"),
@@ -127,10 +132,9 @@ def tableau_de_bord(request):
 
 @login_required
 def taches(request):
-    from referentiels.models import TypeActivite
     from tableaux_de_bord.taches import CODES_ETATS, ETATS, calculer_taches
-    from tableaux_de_bord.views import FILTRES, choix_regions
-    params = {k: request.GET.get(k, "") for k in FILTRES + ("type",)}
+    from tableaux_de_bord.views import choix_regions, parametres_filtres
+    params = parametres_filtres(request.GET)
     d = calculer_taches(params)
     t = d["total"]
     wb = excel.classeur()
@@ -139,7 +143,8 @@ def taches(request):
                              "Élément de coût": params["element"], "AGMO": params["agmo"],
                              "Responsable": params["responsable"],
                              "Région": ", ".join(dict(choix_regions()).get(r, r) for r in params["region"].split(",") if r),
-                             "District": params["district"], "Période": params["periode"], "Couleur": params["couleur"]})
+                             "District": params["district"], "Période": params["periode"], "Couleur": params["couleur"],
+                             "Statut": params["statut"]})
     libelles = {c: l for c, l, *_ in ETATS}
     synthese = [("Activités", t["nb_activites"], "entier"), ("Activités en retard", t["activites_en_retard"], "entier"),
                 ("Tâches", t["taches"], "entier"), ("Tâches réalisées", t["realisees"], "entier"),
@@ -190,8 +195,11 @@ def budget(request):
     from budget import services as bs
     from budget.views import _programme
     programme, _ = _programme(request)
-    periodes = bs.periodes_du(programme) if programme else []
-    lignes_qs = [l for l in bs.lignes_visibles(request.user, programme).order_by("code") if bs.ligne_utile(l)]
+    filtres = bs.filtres_gc7(request.GET)
+    toutes_periodes = bs.periodes_du(programme) if programme else []
+    periodes = bs.periodes_affichees(toutes_periodes, filtres)
+    base = bs.filtrer_lignes_gc7(bs.lignes_visibles(request.user, programme), filtres)
+    lignes_qs = list(bs.selection_lignes(base.order_by("code"), request.GET))
     colonnes = ([("Code", "texte", 8), ("Libellé", "long", 45), ("Activité e-M&E", "texte", 10), ("Budget réduit", "montant")]
                 + [(f"Réalisations {p.code} — {p.libelle}", "montant") for p in periodes]
                 + [("Cumul GC7", "montant"), ("Budget restant", "montant"), ("Réalisé e-M&E (Plan-Suivi)", "montant"),
@@ -206,12 +214,16 @@ def budget(request):
                       + [r.montant if r else 0 for r in ms]
                       + [bs.cumul(l), l.restant(), l.activite.realisation_cumulee if l.activite else None, e,
                          "Oui" if bs.a_expliquer(l) else "", corriges, l.explication_ecart_periode, l.explication_ecart_cumul])
-    s = bs.synthese(lignes_qs, periodes)
-    total = (["Total", "", "", s["budget"]] + [m for _, m in s["par_periode"]]
+    s = bs.synthese(lignes_qs, toutes_periodes)
+    total = (["Total", "", "", s["budget"]] + [m for p, m in s["par_periode"] if p in periodes]
              + [s["cumul_gc7"], s["restant"], s["cumul_eme"], s["ecart"], s["nb_a_expliquer"], "", "", ""])
     wb = excel.classeur()
     excel.feuille(wb, "CUMUL", colonnes, lignes, total=total,
-                  entete=excel.contexte(f"Suivi budgétaire GC7 — {programme}", request, {}))
+                  entete=excel.contexte(f"Suivi budgétaire GC7 — {programme}", request, {
+                      "Module": ", ".join(filtres["module"]), "Groupe de coût": ", ".join(filtres["groupe"]),
+                      "Élément de coût": ", ".join(filtres["element"]),
+                      "Périodes affichées (cumul toutes périodes)": ", ".join(filtres["periode"]),
+                  }))
     return excel.reponse(wb, "budget-GC7")
 
 
@@ -225,8 +237,9 @@ def recommandations(request):
                             "sous_actions__entite", "pieces__deposee_par", "pieces__sous_action")
           .order_by("axe__evaluation__titre", "numero"))
     aujourd_hui = date.today()
+    filtres = rs.filtres_liste(request.GET)
     lignes, suivis, sous_actions, pieces = [], [], [], []
-    for r in qs:
+    for r, urgence, _ in rs.filtrer_liste(qs, filtres, aujourd_hui):
         for pj in r.pieces.all():
             pieces.append([r.numero, f"{r.numero}.{pj.sous_action.ordre}" if pj.sous_action else "", pj.nom_original,
                            pj.description, str(pj.deposee_par), timezone.localtime(pj.date), pj.taille_lisible])
@@ -236,7 +249,7 @@ def recommandations(request):
         derniers = sorted(r.suivis.all(), key=lambda s: s.date)
         lignes.append([r.numero, r.axe.libelle, r.sous_theme, r.constat, r.recommandations, r.texte_responsables,
                        str(r.lead), r.echeance_texte, r.date_indicative, r.jours_restants(aujourd_hui),
-                       rs.urgence_affichee(r, aujourd_hui), r.statut, r.date_cloture,
+                       urgence, r.statut, r.date_cloture,
                        derniers[-1].commentaire if derniers else "",
                        ", ".join(str(e) for e in r.entites_liees.all()), ", ".join(str(p) for p in r.responsables_lies.all())])
         for s in derniers:
@@ -250,7 +263,11 @@ def recommandations(request):
         ("Échéance (texte du rapport)", "texte", 22), ("Date indicative", "date"), ("Jours restants", "entier"),
         ("Urgence", "texte", 16), ("Statut", "texte", 12), ("Date de clôture", "date"), ("Dernier commentaire", "long", 45),
         ("Entités qui suivent", "texte", 20), ("Responsables qui suivent", "texte", 18)], lignes,
-        entete=excel.contexte("Suivi des recommandations", request, {}))
+        entete=excel.contexte("Suivi des recommandations", request, {
+            "Recherche": filtres["q"], "Axe": ", ".join(filtres["axe"]), "Lead": ", ".join(filtres["lead"]),
+            "Responsables liés": ", ".join(filtres["responsable"]), "Statut": ", ".join(filtres["statut"]),
+            "Urgence": ", ".join(filtres["urgence"]), "Clôture proposée": "Oui" if filtres["cloture"] else "",
+        }))
     excel.feuille(wb, "Historique du suivi", [("N°", "entier", 6), ("Date", "date", 16), ("Auteur", "texte", 22),
                                               ("Nouveau statut", "texte", 13), ("Propose la clôture", "texte", 10),
                                               ("Commentaire", "long", 70)], suivis)
@@ -276,11 +293,7 @@ def recommandations(request):
 def rma(request):
     from rma import services as ms
     periodes = ms.periodes_disponibles()
-    p = {k: request.GET.get(k, "") for k in ("niveau", "type", "debut", "fin", "region", "district", "commune")}
-    if periodes and not p["debut"] and not p["fin"]:
-        p["debut"], p["fin"] = periodes[max(0, len(periodes) - 12)], periodes[-1]
-    if not p["district"]:
-        p["commune"] = ""
+    p, _, _, _ = ms.selection(request.GET, periodes)
     qs = ms.filtrer(p)
     cols = [("Attendus", "entier"), ("Reçus", "entier"), ("À temps", "entier"), ("Complétude", "taux"), ("Promptitude", "taux")]
     val = lambda x: [x["attendu"], x["recu"], x["a_temps"], x["completude"], x["promptitude"]]
@@ -304,6 +317,10 @@ def rma(request):
                       [[x["nom"], x["type"], x["rattachement"]] + val(x) for x in ms.par_structure(qs)], entete=entete)
     excel.feuille(wb, "Par mois", [("Mois", "texte", 12), ("Période", "texte", 9)] + cols,
                   [[m["libelle"], m["periode"]] + val(m) for m in ms.par_mois(qs)], total=["Total", ""] + val(t))
+    couverture = ms.couverture_communes(qs, p)
+    excel.feuille(wb, "Couverture des communes", [("Communes officielles", "entier"),
+                  ("Avec au moins un rapport reçu", "entier"), ("Couverture", "taux")],
+                  [[couverture["communes"], couverture["couvertes"], couverture["taux"]]], entete=entete)
     excel.feuille(wb, "Structures en difficulté", [("Structure", "texte", 34), ("Niveau", "texte", 18), ("District", "texte", 22),
                                                    ("Commune", "texte", 22)] + cols,
                   [[s["nom"], "Formation sanitaire" if s["niveau"] == "csb" else "Fokontany", s["district"], s["commune"]] + val(s)

@@ -11,7 +11,8 @@
 
 {% if demandes %}
 <div class="card border-warning mb-4"><div class="card-header bg-warning-subtle"><strong>{{ demandes|length }} demande{{ demandes|length|pluralize }} en attente</strong></div>
-  <table class="table table-sm align-middle mb-0">
+  <div class="table-defilement table-defilement-page" role="region" aria-label="Demandes de compte" tabindex="0">
+  <table class="table table-entetes-fixes table-sm align-middle mb-0">
     <thead class="table-light"><tr><th>Date</th><th>Demandeur</th><th>E-mail</th><th>Rôle demandé</th><th>Entité / code</th><th></th></tr></thead>
     {% for d in demandes %}
     <tr><td class="small">{{ d.date|date:"d/m/Y" }}</td><td>{{ d }}<div class="small text-muted">{{ d.fonction }}</div></td><td class="small">{{ d.email }}</td>
@@ -19,19 +20,21 @@
       <td class="text-end"><a class="btn btn-sm btn-primary" href="{% url 'comptes_demande' d.pk %}">Traiter</a></td></tr>
     {% endfor %}
   </table>
+  </div>
 </div>
 {% endif %}
 
 <form class="row g-2 mb-3" method="get">
-  <div class="col-md-4"><input class="form-control" name="q" value="{{ q }}" placeholder="Identifiant, nom ou e-mail"></div>
-  <div class="col-md-3"><select class="form-select" name="etat" onchange="this.form.submit()"><option value="">Tous les états</option>
+  <div class="col-md-4"><input class="form-control" aria-label="Rechercher un compte" name="q" value="{{ q }}" placeholder="Identifiant, nom ou e-mail"></div>
+  <div class="col-md-3"><select class="form-select" aria-label="État du compte" name="etat" onchange="this.form.submit()"><option value="">Tous les états</option>
     {% for c, l in etats %}<option value="{{ c }}" {% if etat == c %}selected{% endif %}>{{ l }}</option>{% endfor %}
     <option value="verrouilles" {% if etat == 'verrouilles' %}selected{% endif %}>Verrouillés</option></select></div>
   <div class="col-auto"><button class="btn btn-outline-secondary">Rechercher</button></div>
+  {% if q or etat %}<div class="col-auto"><a href="{% url 'comptes' %}" class="btn btn-link">Effacer les filtres</a></div>{% endif %}
 </form>
-<div class="card"><div class="table-responsive">
-<table class="table table-hover align-middle mb-0">
-  <thead class="table-light"><tr><th>Identifiant</th><th>Nom</th><th>Rôles</th><th>Rattachement</th><th>État</th><th>Double auth.</th><th>Dernière connexion</th></tr></thead>
+<div class="card"><div class="table-defilement table-defilement-page" role="region" aria-label="Comptes utilisateurs" tabindex="0">
+<table class="table table-entetes-fixes table-hover align-middle mb-0">
+  <thead class="table-light"><tr><th>Identifiant</th><th>Nom</th><th>Rôles</th><th>Rattachement</th><th>État</th><th>Double auth.</th><th>Dernière connexion</th><th class="text-end">Actions</th></tr></thead>
   <tbody>
   {% for c in comptes %}
     <tr style="cursor:pointer" onclick="location.href='{% url 'comptes_compte' c.pk %}'">
@@ -43,8 +46,9 @@
         {% if c.doit_changer_mdp %}<div class="small text-muted">1re connexion à faire</div>{% endif %}</td>
       <td>{% if c.double_auth_active %}<span class="badge text-bg-light border">Active</span>{% else %}<span class="badge text-bg-warning">À activer</span>{% endif %}</td>
       <td class="small text-muted">{{ c.last_login|date:"d/m/Y H:i"|default:"jamais" }}</td>
+      <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'comptes_compte' c.pk %}" aria-label="Gérer le compte de {{ c.username }}">Gérer</a></td>
     </tr>
-  {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">Aucun compte.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="8" class="text-center text-muted py-4">Aucun compte.</td></tr>{% endfor %}
   </tbody>
 </table>
 </div></div>

@@ -14,7 +14,7 @@ from .models import DemandeCompte, Utilisateur
 def _style(form):
     for champ in form.fields.values():
         w = champ.widget
-        if isinstance(w, forms.CheckboxInput):
+        if isinstance(w, (forms.CheckboxInput, forms.RadioSelect)):
             w.attrs.setdefault("class", "form-check-input")
         elif isinstance(w, forms.Select):
             w.attrs.setdefault("class", "form-select")
@@ -71,13 +71,34 @@ class CodeForm(forms.Form):
                                                          "autofocus": True, "placeholder": "123 456"}))
 
 
-class DemandeForm(forms.ModelForm):
+ROLES_METIER = [(r.value, r.label) for r in (Role.AGMO, Role.RESPONSABLE_UCP)]
+
+
+class RattachementForm(forms.ModelForm):
+    def clean(self):
+        d = super().clean()
+        champ = "role_demande" if "role_demande" in self.fields else "role"
+        if hasattr(self.data, "getlist") and len(self.data.getlist(self.add_prefix(champ))) > 1:
+            self.add_error(champ, "Choisissez un seul rôle.")
+        role = d.get(champ)
+        for nom, attendu, message in (
+            ("entite", Role.AGMO, "Indiquez votre entité."),
+            ("responsable", Role.RESPONSABLE_UCP, "Indiquez votre code responsable."),
+        ):
+            if role != attendu:
+                d[nom] = None
+            elif not d.get(nom) and nom not in self.errors:
+                self.add_error(nom, message)
+        return d
+
+
+class DemandeForm(RattachementForm):
     class Meta:
         model = DemandeCompte
         fields = ["prenom", "nom", "email", "telephone", "fonction", "role_demande", "entite", "responsable",
                   "justification"]
         labels = {"prenom": "Prénom", "nom": "Nom", "email": "E-mail professionnel", "telephone": "Téléphone",
-                  "fonction": "Fonction", "role_demande": "Rôle demandé", "entite": "Entité (pour un AgMo)",
+                  "fonction": "Fonction / Poste occupé (facultatif)", "role_demande": "Rôle demandé", "entite": "Entité (pour un AgMo)",
                   "responsable": "Code responsable UCP (pour un Responsable UCP)",
                   "justification": "Pourquoi avez-vous besoin d'un compte ?"}
         widgets = {"justification": forms.Textarea(attrs={"rows": 3})}
@@ -86,37 +107,40 @@ class DemandeForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["entite"].queryset = Entite.objects.order_by("sigle")
         self.fields["responsable"].queryset = Responsable.objects.order_by("code")
+        self.fields["role_demande"].choices = [("", "Choisir un rôle"), *ROLES_METIER]
+        self.fields["fonction"].widget.attrs["placeholder"] = "Ex. Chargé de suivi-évaluation"
         self.fields["prenom"].required = True
         self.fields["prenom"].help_text = "Votre identifiant de connexion sera prénom.nom (ex. hery.rabe)."
         _style(self)
 
-    def clean(self):
-        d = super().clean()
-        if d.get("role_demande") == Role.AGMO and not d.get("entite"):
-            self.add_error("entite", "Indiquez votre entité.")
-        if d.get("role_demande") == Role.RESPONSABLE_UCP and not d.get("responsable"):
-            self.add_error("responsable", "Indiquez votre code responsable.")
-        return d
+
+def _mot_temporaire():
+    return forms.PasswordInput(render_value=True, attrs={"class": "form-control", "autocomplete": "new-password"})
 
 
-class CompteForm(forms.ModelForm):
-    """Création (depuis une demande ou directe) et modification d'un compte par l'administrateur."""
-    mdp_temporaire = forms.CharField(label="Mot de passe temporaire", required=False,
-                                     help_text="Envoyé par e-mail ; valable 72 heures ; à changer à la première connexion.")
+class CompteForm(RattachementForm):
+    role = forms.ChoiceField(label="Rôle", widget=forms.RadioSelect)
+    mdp_temporaire = forms.CharField(label="Mot de passe temporaire", required=False, widget=_mot_temporaire(),
+                                     help_text="Valable 72 heures. L’utilisateur devra le changer à sa première connexion.")
 
     class Meta:
         model = Utilisateur
-        fields = ["username", "first_name", "last_name", "email", "telephone", "est_admin_eme", "est_agmo",
-                  "est_responsable_ucp", "entite", "responsable"]
+        fields = ["username", "first_name", "last_name", "email", "telephone", "role", "entite", "responsable"]
         labels = {"username": "Identifiant", "first_name": "Prénom", "last_name": "Nom", "email": "E-mail",
-                  "telephone": "Téléphone", "est_admin_eme": "Administrateur", "est_agmo": "AgMo",
-                  "est_responsable_ucp": "Responsable UCP", "entite": "Entité (AgMo)",
+                  "telephone": "Téléphone", "entite": "Entité (AgMo)",
                   "responsable": "Code responsable (Responsable UCP / Lead)"}
-        help_texts = {"username": "Règle : prénom.nom en minuscules, sans accents (ex. hery.rabe). Proposé automatiquement."}
+        help_texts = {"username": "Format conseillé : prénom.nom en minuscules, sans accents (ex. hery.rabe)."}
 
-    def __init__(self, *args, creation=False, **kwargs):
+    def __init__(self, *args, creation=False, validation=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.creation = creation
+        admin = (Role.ADMINISTRATEUR.value, Role.ADMINISTRATEUR.label)
+        self.fields["role"].choices = ROLES_METIER if validation else [admin, *ROLES_METIER]
+        if self.instance.is_superuser:
+            self.fields["role"].choices = [admin]
+            self.initial["role"] = Role.ADMINISTRATEUR
+        elif len(self.instance.roles) == 1:
+            self.initial["role"] = self.instance.roles[0]
         self.fields["entite"].queryset = Entite.objects.order_by("sigle")
         self.fields["responsable"].queryset = Responsable.objects.order_by("code")
         self.fields["email"].required = True
@@ -128,6 +152,13 @@ class CompteForm(forms.ModelForm):
             del self.fields["mdp_temporaire"]
         _style(self)
 
+    def clean_role(self):
+        role = self.cleaned_data["role"]
+        self.instance.est_admin_eme = role == Role.ADMINISTRATEUR
+        self.instance.est_agmo = role == Role.AGMO
+        self.instance.est_responsable_ucp = role == Role.RESPONSABLE_UCP
+        return role
+
     def clean_mdp_temporaire(self):
         mdp = self.cleaned_data.get("mdp_temporaire")
         if mdp:
@@ -137,7 +168,7 @@ class CompteForm(forms.ModelForm):
 
 class MdpTemporaireForm(forms.Form):
     mdp_temporaire = forms.CharField(label="Nouveau mot de passe temporaire",
-                                     widget=forms.TextInput(attrs={"class": "form-control"}))
+                                     widget=_mot_temporaire())
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)

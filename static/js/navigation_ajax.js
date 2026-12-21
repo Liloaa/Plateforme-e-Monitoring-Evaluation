@@ -64,7 +64,9 @@
       });
       if (pousser) history.pushState({ ajax: true }, "", url);
       document.title = doc.title;
-      document.querySelectorAll("form[data-ajax]").forEach((f) => caler(f, url.searchParams));
+      document.querySelectorAll("form[data-ajax]").forEach((f) => {
+        if (!f.closest("[data-ajax-zone]")) caler(f, url.searchParams);
+      });
       document.dispatchEvent(new CustomEvent("eme:actualise", { detail: { url } }));
       etat("");
     } catch (e) {
@@ -111,6 +113,7 @@
     if (!a.closest("[data-ajax-zone], form[data-ajax], [data-ajax-lien]")) return;
     const url = new URL(a.href, location.href);
     if (url.origin !== location.origin || url.pathname !== location.pathname) return;
+    if (url.hash && url.search === location.search) return;
     e.preventDefault();
     aller(url);
   });

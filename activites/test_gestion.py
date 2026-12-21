@@ -24,8 +24,12 @@ class FinancierTests(Comptes):
         services.enregistrer_financier(self.agmo, self.activite, {"realisation_cumulee": None,
                                                                   "forecast_reste": Decimal("100")})
         self.activite.refresh_from_db()
+        self.assertIsNone(self.activite.forecast_reste)  # RG8 : officiel inchangé avant validation
+        s = Saisie.objects.get(champ="forecast_reste")
+        self.assertEqual(s.etat, EtatSaisie.SOUMISE)
+        services.valider(self.resp, s)
+        self.activite.refresh_from_db()
         self.assertEqual(self.activite.forecast_reste, Decimal("100"))
-        self.assertEqual(Saisie.objects.get(champ="forecast_reste").etat, EtatSaisie.SOUMISE)
 
     def test_agmo_ne_peut_pas_changer_la_realisation(self):
         with self.assertRaises(ValidationError):
@@ -56,11 +60,23 @@ class FinancierTests(Comptes):
         r = self.client.post(reverse("fiche_activite", args=[self.activite.code_tom2pro]),
                              {"action": "financier", "forecast_reste": "250.50"}, follow=True)
         self.assertContains(r, "soumis à la validation")
+        self.assertContains(r, "250.50")  # la proposition reste visible pour l'AgMo
         self.activite.refresh_from_db()
-        self.assertEqual(self.activite.forecast_reste, Decimal("250.50"))
+        self.assertIsNone(self.activite.forecast_reste)
 
 
 class GestionTests(Comptes):
+    def test_retour_de_fiche_conserve_la_recherche_apres_enregistrement(self):
+        self.client.force_login(self.admin)
+        code = self.activite.code_tom2pro
+        liste = reverse("gestion_activites", query={"q": code})
+        fiche = reverse("fiche_activite", args=[code], query={"q": code, "origine": "gestion_activites"})
+        self.assertContains(self.client.get(liste), f'href="{fiche.replace("&", "&amp;")}"')
+
+        reponse = self.client.post(fiche, {"action": "financier", "forecast_reste": "250.50"}, follow=True)
+        self.assertEqual(reponse.redirect_chain, [(fiche, 302)])
+        self.assertContains(reponse, f'href="{liste}">← Gestion des activités</a>')
+
     def donnees(self, **kw):
         a = self.activite
         d = {"programme": a.programme_id, "code_tom2pro": "N900", "code_activite": "900",

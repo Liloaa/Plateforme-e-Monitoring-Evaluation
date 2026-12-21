@@ -30,8 +30,12 @@ class EcransTests(BaseActivite):
         return self.client.post(self.url_fiche(), data)
 
     def test_mes_activites_affiche_le_perimetre(self):
+        self.activite.entite_sr = self.autre
+        self.activite.save(update_fields=["entite_sr"])
         r = self.client.get(reverse("mes_activites"))
         self.assertContains(r, "N001")
+        self.assertContains(r, '<th scope="col">Responsable SR</th>', html=True)
+        self.assertContains(r, '<td data-champ="Responsable SR" class="activites-colonne-entite">UCP</td>', html=True)
 
     def test_hors_perimetre_interdit(self):
         self.client.force_login(self.etranger)
@@ -43,13 +47,26 @@ class EcransTests(BaseActivite):
         r = self.client.get(reverse("mes_activites"))
         self.assertRedirects(r, f"{reverse('login')}?next={reverse('mes_activites')}", fetch_redirect_response=False)
 
-    def test_saisie_date_realisation_change_le_statut(self):
+    def test_saisie_agmo_attend_la_validation(self):
+        """RG8 : la date proposée par l'AgMo ne compte qu'après validation."""
         hier = date.today() - timedelta(days=1)
         r = self.post_taches({6: {"date_realisation": hier}})
         self.assertRedirects(r, self.url_fiche(), fetch_redirect_response=False)
         self.activite.refresh_from_db()
+        self.assertEqual(self.activite.statut, "Non démarrée")
+        self.assertIsNone(self.activite.taches.get(etape__ordre=6).date_realisation)
+        s = self.activite.saisies.get()
+        self.assertEqual(s.etat, EtatSaisie.SOUMISE)
+        # La fiche montre la proposition à l'AgMo, avec un avertissement.
+        r = self.client.get(self.url_fiche())
+        self.assertContains(r, "vos propositions en attente de validation")
+        self.assertContains(r, hier.isoformat())
+        # Validée par le Responsable UCP : la date devient officielle et le statut change.
+        from . import services
+        services.valider(self.resp, s)
+        self.activite.refresh_from_db()
         self.assertEqual(self.activite.statut, "En cours")
-        self.assertEqual(self.activite.saisies.get().etat, EtatSaisie.SOUMISE)
+        self.assertEqual(self.activite.taches.get(etape__ordre=6).date_realisation, hier)
 
     def test_date_future_refusee(self):
         self.post_taches({6: {"date_realisation": date.today() + timedelta(days=3)}})
@@ -57,6 +74,7 @@ class EcransTests(BaseActivite):
         self.assertEqual(self.activite.statut, "Non démarrée")
 
     def test_recul_demande_confirmation(self):
+        self.client.force_login(self.resp)  # saisies directes : le statut change tout de suite
         self.post_taches({7: {"date_realisation": date(2026, 1, 10)}})
         r = self.post_taches({2: {"date_realisation": date(2026, 2, 10)}})
         self.assertContains(r, "Je confirme ce recul de statut")
@@ -76,7 +94,8 @@ class EcransTests(BaseActivite):
                                                 "mesure_attenuation": "Sessions de rattrapage"})
         self.assertRedirects(r, self.url_fiche(), fetch_redirect_response=False)
         self.activite.refresh_from_db()
-        self.assertEqual(self.activite.resultat_realise, 10)
+        self.assertIsNone(self.activite.resultat_realise)  # RG8 : proposition en attente
+        self.assertEqual(self.activite.saisies.get(champ="resultat_realise").nouvelle_valeur, "10")
 
     def test_cible_agmo_en_attente_de_validation(self):
         self.client.post(self.url_fiche(), {"action": "indicateur", "cible": "30", "resultat_realise": "30",

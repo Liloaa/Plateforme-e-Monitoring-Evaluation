@@ -10,43 +10,74 @@
 </style>
 {# Tout le contenu se met à jour sans recharger la page (filtres, carte, liens) : static/js/navigation_ajax.js. #}
 <div id="zone-rma" data-ajax-zone>
-<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+<div class="dashboard-header mb-3">
   <div>
-    <h1 class="h3 mb-0">Rapports mensuels d'activité (RMA){% if region %} — {{ region.nom }}{% endif %}</h1>
-    <p class="text-muted small mb-0">Complétude et promptitude des rapports, de {{ libelle_debut }} à {{ libelle_fin }}.
+    <h1 class="h3 mb-0">Rapports mensuels d'activité (RMA)</h1>
+    <p class="text-muted text-break small mb-0" role="status">
+      {% if periodes %}<strong>{% firstof commune.nom district.nom region.nom "Madagascar" %}</strong> · {{ libelle_debut }} – {{ libelle_fin }}.{% endif %}
       {% if dernier_import %}Dernier import : {{ dernier_import.nom_fichier }}, le {{ dernier_import.date|date:"d/m/Y" }}.{% endif %}</p>
   </div>
   {% include "_exports.html" with url_export="export_rma" %}
   {% if user.is_superuser or user.est_admin_eme %}<a class="btn btn-primary btn-sm" href="{% url 'rma_importer' %}">Importer les RMA</a>{% endif %}
-  {% if region %}<a class="btn btn-outline-secondary btn-sm" href="?niveau={{ p.niveau }}&type={{ p.type }}&debut={{ p.debut }}&fin={{ p.fin }}">← Tout Madagascar</a>{% endif %}
+  {% if region %}<a class="btn btn-outline-secondary btn-sm" href="?{{ base_qs }}">← Tout Madagascar</a>{% endif %}
 </div>
 
-<form class="row g-2 mb-3 no-print" method="get" data-ajax>
-  <input type="hidden" name="region" value="{{ p.region }}">
-  <input type="hidden" name="district" value="{{ p.district }}">
-  <input type="hidden" name="commune" value="{{ p.commune }}">
-  <div class="col-md-3"><select class="form-select" name="niveau">
+<div class="d-flex flex-wrap align-items-center gap-3 mb-2 no-print">
+  <h2 class="h6 mb-0">Filtres</h2>
+  <a class="small" href="{% url 'rma' %}">Réinitialiser les filtres</a>
+</div>
+<form class="rma-filtres mb-3 no-print" method="get" data-ajax>
+  <div><label class="form-label small mb-1" for="rma-region">Région</label><select class="form-select" id="rma-region" name="region">
+    <option value="">Toutes les régions</option>
+    {% for r in regions %}<option value="{{ r.pcode }}" {% if p.region == r.pcode %}selected{% endif %}>{{ r.nom }}</option>{% endfor %}</select></div>
+  {% if region %}<div><label class="form-label small mb-1" for="rma-district">District</label><select class="form-select" id="rma-district" name="district">
+    <option value="">Tous les districts</option>
+    {% for d in options_districts %}<option value="{{ d.pcode }}" {% if p.district == d.pcode %}selected{% endif %}>{{ d.nom }}</option>{% endfor %}</select></div>{% endif %}
+  {% if district %}<div><label class="form-label small mb-1" for="rma-commune">Commune</label><select class="form-select" id="rma-commune" name="commune">
+    <option value="">Toutes les communes</option>
+    {% for c in options_communes %}<option value="{{ c.pcode }}" {% if p.commune == c.pcode %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select></div>{% endif %}
+  <div class="rma-filtre-niveau"><label class="form-label small mb-1" for="rma-niveau">Niveau des rapports</label><select class="form-select" id="rma-niveau" name="niveau">
     <option value="">Communautaire + formations sanitaires</option>
     {% for k, l in niveaux.items %}<option value="{{ k }}" {% if p.niveau == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="col-md-2"><select class="form-select" name="type">
+  <div><label class="form-label small mb-1" for="rma-type">Type de formation</label><select class="form-select" id="rma-type" name="type">
     <option value="">CSB et FSBP</option><option {% if p.type == "CSB" %}selected{% endif %}>CSB</option><option {% if p.type == "FSBP" %}selected{% endif %}>FSBP</option></select></div>
-  <div class="col-md-2"><select class="form-select" name="debut">
-    {% for v, l in periodes %}<option value="{{ v }}" {% if p.debut == v %}selected{% endif %}>Depuis {{ l }}</option>{% endfor %}</select></div>
-  <div class="col-md-2"><select class="form-select" name="fin">
-    {% for v, l in periodes %}<option value="{{ v }}" {% if p.fin == v %}selected{% endif %}>Jusqu'à {{ l }}</option>{% endfor %}</select></div>
-  <div class="col-md-auto ajax-masque"><button class="btn btn-outline-secondary">Afficher</button></div>
+  <div><label class="form-label small mb-1" for="rma-debut">Début</label><select class="form-select" id="rma-debut" name="debut">
+    {% for v, l in periodes %}<option value="{{ v }}" {% if p.debut == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label class="form-label small mb-1" for="rma-fin">Fin</label><select class="form-select" id="rma-fin" name="fin">
+    {% for v, l in periodes %}<option value="{{ v }}" {% if p.fin == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label class="form-label small mb-1" for="rma-couleur">Couleur sur la carte</label><select class="form-select" id="rma-couleur" name="couleur">
+    <option value="">Toutes les couleurs</option>
+    {% for v, l in couleurs %}<option value="{{ v }}" {% if p.couleur == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="ajax-masque"><button class="btn btn-outline-secondary">Afficher</button></div>
 </form>
 
 {% if not periodes %}
-<div class="alert alert-info">Aucun RMA importé. L'administrateur importe d'abord le découpage (<code>python manage.py importer_decoupage …</code>, une seule fois), puis les RMA (menu Administration › Importer les RMA).</div>
+<div class="alert alert-info">Aucun rapport mensuel importé pour le moment.</div>
 {% else %}
-<div class="row g-3 mb-3">
-  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Rapports attendus</div><div class="valeur">{{ t.attendu|intcomma_fr }}</div></div></div></div>
-  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Rapports reçus</div><div class="valeur">{{ t.recu|intcomma_fr }}</div><div class="small text-muted">dont {{ t.a_temps|intcomma_fr }} à temps</div></div></div></div>
-  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Complétude</div><div class="valeur text-{{ t.completude|couleur_taux }}">{{ t.completude|pourcent }}</div><div class="small text-muted">reçus / attendus</div></div></div></div>
-  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Promptitude</div><div class="valeur text-{{ t.promptitude|couleur_taux }}">{{ t.promptitude|pourcent }}</div><div class="small text-muted">reçus à temps / attendus</div></div></div></div>
+{% if p.debut and p.fin and p.debut > p.fin %}
+  <p role="alert" class="alert alert-warning">Le mois de début est postérieur au mois de fin. Corrigez la période pour afficher les rapports.</p>
+{% elif not mois_rma %}
+  <p role="status" class="alert alert-info">Aucun rapport pour cette sélection. Vérifiez la période et les filtres géographiques.</p>
+{% endif %}
+{% if p.couleur %}<p class="small text-muted">La couleur met en évidence une tranche de complétude sur la carte. Les totaux restent inchangés.</p>{% endif %}
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3 mb-3">
+  <div class="col"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Rapports attendus</div><div class="valeur">{{ t.attendu|intcomma_fr }}</div></div></div></div>
+  <div class="col"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Rapports reçus</div><div class="valeur">{{ t.recu|intcomma_fr }}</div><div class="small text-muted">dont {{ t.a_temps|intcomma_fr }} à temps</div></div></div></div>
+  <div class="col"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Complétude</div><div class="valeur text-{{ t.completude|couleur_taux }}">{{ t.completude|pourcent }}</div><div class="small text-muted">reçus / attendus</div></div></div></div>
+  <div class="col"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Promptitude</div><div class="valeur text-{{ t.promptitude|couleur_taux }}">{{ t.promptitude|pourcent }}</div><div class="small text-muted">reçus à temps / attendus</div></div></div></div>
+  <div class="col"><div class="card carte-chiffre h-100"><div class="card-body py-2">
+    <div class="small text-muted">Communes couvertes</div><div class="valeur">{{ couverture.taux|pourcent }}</div>
+    <div class="small text-muted" title="Au moins un rapport reçu pendant la période et pour le niveau sélectionnés">{{ couverture.couvertes|intcomma_fr }} sur {{ couverture.communes|intcomma_fr }} communes officielles</div>
+  </div></div></div>
 </div>
 
+<nav class="d-flex flex-wrap gap-2 mb-3 no-print" aria-label="Sections RMA">
+  <a class="btn btn-sm btn-outline-primary" href="#carte-rma">Carte</a>
+  <a class="btn btn-sm btn-outline-primary" href="#evolution-rma">Évolution mensuelle</a>
+  <a class="btn btn-sm btn-outline-primary" href="#zones-rma">Par {% if district %}commune{% elif region %}district{% else %}région{% endif %}</a>
+  {% if commune %}<a class="btn btn-sm btn-outline-primary" href="#structures-rma">Structures de la commune</a>{% endif %}
+  <a class="btn btn-sm btn-outline-primary" href="#suivi-rma">Structures à surveiller</a>
+</nav>
 <nav class="small mb-2" aria-label="Niveau géographique">
   <a href="?{{ base_qs }}">Madagascar</a>
   {% if region %} › {% if district %}<a href="?{{ base_qs }}&region={{ region.pcode }}">{{ region.nom }}</a>{% else %}<strong>{{ region.nom }}</strong>{% endif %}{% endif %}
@@ -55,33 +86,54 @@
 </nav>
 
 <div class="row g-3 mb-3">
-  <div class="col-xl-5">
+  <div class="col-xl-5" id="carte-rma">
     <div class="card h-100"><div class="card-body position-relative">
-      <div class="d-flex justify-content-between align-items-start mb-1">
+      <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-1">
         <div><h2 class="h6 mb-0">Complétude par {% if commune %}fokontany{% elif district %}commune{% elif region %}district{% else %}<span id="titre-niveau">région</span>{% endif %} (%)</h2>
           <div class="small text-muted">{% if commune %}Chaque fokontany est coloré selon sa complétude (gris clair : aucun RMA rattaché) ; losange = chef-lieu. Les communes voisines, en gris, sont cliquables.{% elif district %}Chaque commune est colorée selon sa complétude. Cliquez une commune pour voir ses fokontany et formations sanitaires.{% elif region %}Cliquez un district pour voir ses communes.{% else %}Cliquez une région pour voir ses districts.{% endif %}</div></div>
-        {% if not region %}<div class="btn-group btn-group-sm" role="group">
-          <button type="button" class="btn btn-outline-secondary active" data-vue="regions">Régions</button>
-          <button type="button" class="btn btn-outline-secondary" data-vue="districts">Districts</button></div>{% endif %}
+        {% if not region %}<div class="btn-group btn-group-sm" role="group" aria-label="Découpage de la carte">
+          <button type="button" class="btn btn-outline-secondary active" data-vue="regions" aria-pressed="true">Régions</button>
+          <button type="button" class="btn btn-outline-secondary" data-vue="districts" aria-pressed="false">Districts</button></div>{% endif %}
       </div>
       <svg id="carte" viewBox="0 0 400 600" style="width:100%; max-height:560px" role="img" aria-label="Carte de la complétude des RMA"></svg>
       <div id="bulle"></div>
       <div class="legende small text-muted d-flex flex-wrap gap-3">
         <div><span style="background:#FF0000"></span>&lt; 30 %</div><div><span style="background:#FFC000"></span>30–60 %</div>
         <div><span style="background:#0070C0"></span>60–95 %</div><div><span style="background:#00B050"></span>&gt; 95 %</div>
-        <div><span style="background:#e9ecef; border:1px solid #ced4da"></span>pas de donnée</div>
+        <div><span style="background:#e9ecef; border:1px solid #ced4da"></span>{% if p.couleur %}autre couleur ou pas de donnée{% else %}pas de donnée{% endif %}</div>
       </div>
       <p class="small text-muted mb-0 mt-1">Contours : {% if district %}OCHA / BNGRC, découpage administratif cod-ab-mdg (CC BY-IGO){% else %}geoBoundaries (CC BY 4.0), codes OCHA COD-AB. 24 régions, dont Ambatosoa (loi 2023-012){% endif %}.</p>
     </div></div>
   </div>
-  <div class="col-xl-7">
+  <div class="col-xl-7" id="evolution-rma">
     <div class="card mb-3"><div class="card-body">
       <h2 class="h6 mb-1">Complétude et promptitude par mois (%){% if commune %} — commune {{ commune.nom }}{% elif district %} — district {{ district.nom }}{% elif region %} — {{ region.nom }}{% endif %}</h2>
       <div style="height: 240px"><canvas id="courbe" role="img" aria-label="Évolution mensuelle de la complétude et de la promptitude"></canvas></div>
     </div></div>
-    <div class="card"><div class="table-responsive" style="max-height: 330px">
-      <table class="table table-sm table-hover align-middle mb-0 rma">
-        <thead class="table-light sticky-top"><tr><th>{% if district %}Commune{% elif region %}District{% else %}Région{% endif %}</th><th class="text-end">Attendus</th><th class="text-end">Reçus</th><th class="text-end">À temps</th><th class="text-end">Complétude</th><th class="text-end">Promptitude</th></tr></thead>
+    {% if courbe.libelles %}<div class="card mb-3"><div class="card-body">
+      <h2 class="h6 mb-1">Rapports attendus, reçus et non reçus par mois</h2>
+      <div style="height: 240px"><canvas id="volumes-rma" role="img" aria-label="Comparaison des rapports attendus et reçus par mois"></canvas></div>
+    </div></div>{% endif %}
+    {% if mois_rma %}
+    <details class="card p-3 mb-3" id="detail-mensuel">
+      <summary class="fw-semibold text-primary">Chiffres par mois ({{ mois_rma|length }})</summary>
+      <div class="table-defilement mt-2" role="region" aria-label="Détail mensuel des rapports" tabindex="0">
+        <table class="table table-entetes-fixes table-sm align-middle rma mb-0">
+          <thead class="table-light"><tr><th>Mois</th><th>Attendus</th><th>Reçus</th><th>Non reçus</th><th>À temps</th><th>Complétude</th><th>Promptitude</th></tr></thead>
+          <tbody>{% for m, manque in mois_rma %}
+            <tr><th scope="row">{{ m.libelle }}</th>
+              <td class="text-end">{{ m.attendu|intcomma_fr }}</td><td class="text-end">{{ m.recu|intcomma_fr }}</td>
+              <td class="text-end">{{ manque|intcomma_fr }}</td><td class="text-end">{{ m.a_temps|intcomma_fr }}</td>
+              <td class="text-end">{{ m.completude|pourcent }}</td><td class="text-end">{{ m.promptitude|pourcent }}</td>
+            </tr>
+          {% endfor %}</tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
+    <div class="card" id="zones-rma"><div class="table-defilement" style="--table-hauteur-max: 330px" role="region" aria-label="Rapports par zone" tabindex="0">
+      <table class="table table-entetes-fixes table-sm table-hover align-middle mb-0 rma">
+        <thead class="table-light"><tr><th>{% if district %}Commune{% elif region %}District{% else %}Région{% endif %}</th><th class="text-end">Attendus</th><th class="text-end">Reçus</th><th class="text-end">À temps</th><th class="text-end">Complétude</th><th class="text-end">Promptitude</th></tr></thead>
         <tbody>
         {% if district %}
           {% for c in communes %}<tr class="{% if commune and c.pcode == commune.pcode %}table-primary{% endif %}">
@@ -94,8 +146,8 @@
             <td class="text-end">{% if d.vide %}<span class="text-muted">—</span>{% else %}<span class="badge text-bg-{{ d.completude|couleur_taux }}">{{ d.completude|pourcent }}</span>{% endif %}</td>
             <td class="text-end">{% if not d.vide %}{{ d.promptitude|pourcent }}{% endif %}</td></tr>{% endfor %}
         {% else %}
-          {% for r in regions %}<tr style="cursor:pointer" onclick="(window.emeAller || (u => location.href = u))('?region={{ r.pcode }}&niveau={{ p.niveau }}&type={{ p.type }}&debut={{ p.debut }}&fin={{ p.fin }}')">
-            <td><a href="?region={{ r.pcode }}&niveau={{ p.niveau }}&type={{ p.type }}&debut={{ p.debut }}&fin={{ p.fin }}">{{ r.nom }}</a></td>
+          {% for r in regions %}<tr style="cursor:pointer" onclick="if (!event.target.closest('a')) this.querySelector('a').click()">
+            <td><a href="?{{ base_qs }}&region={{ r.pcode }}">{{ r.nom }}</a></td>
             <td class="text-end">{{ r.attendu|intcomma_fr }}</td><td class="text-end">{{ r.recu|intcomma_fr }}</td><td class="text-end">{{ r.a_temps|intcomma_fr }}</td>
             <td class="text-end">{% if r.vide %}<span class="text-muted">—</span>{% else %}<span class="badge text-bg-{{ r.completude|couleur_taux }}">{{ r.completude|pourcent }}</span>{% endif %}</td>
             <td class="text-end">{% if not r.vide %}{{ r.promptitude|pourcent }}{% endif %}</td></tr>{% endfor %}
@@ -107,10 +159,10 @@
 </div>
 
 {% if commune %}
-<div class="card mb-3"><div class="card-header bg-white"><strong>Fokontany et formations sanitaires — commune {{ commune.nom }}</strong>
+<div id="structures-rma" class="card mb-3"><div class="card-header bg-white"><strong>Fokontany et formations sanitaires — commune {{ commune.nom }}</strong>
   <span class="small text-muted">— {{ structures|length }} structure{{ structures|length|pluralize }}, de la plus faible complétude à la plus forte</span></div>
-  <div class="table-responsive" style="max-height: 420px"><table class="table table-sm align-middle mb-0 rma">
-    <thead class="table-light sticky-top"><tr><th>Structure</th><th>Type</th><th>Rattachement</th><th>Sur la carte</th><th class="text-end">Attendus</th><th class="text-end">Reçus</th><th class="text-end">À temps</th><th class="text-end">Complétude</th><th class="text-end">Promptitude</th></tr></thead>
+  <div class="table-defilement" style="--table-hauteur-max: 420px" role="region" aria-label="Rapports par structure" tabindex="0"><table class="table table-entetes-fixes table-sm align-middle mb-0 rma">
+    <thead class="table-light"><tr><th>Structure</th><th>Type</th><th>Rattachement</th><th>Sur la carte</th><th class="text-end">Attendus</th><th class="text-end">Reçus</th><th class="text-end">À temps</th><th class="text-end">Complétude</th><th class="text-end">Promptitude</th></tr></thead>
     {% for x in structures %}<tr><td>{{ x.nom }}</td><td class="small">{{ x.type }}</td><td class="small text-muted">{{ x.rattachement }}</td>
       <td class="small">{% if x.position == "exacte" %}oui{% elif x.position %}<span title="Nom officiel : {{ x.nom_officiel }}">approchée ({{ x.nom_officiel }})</span>{% elif x.niveau == "communautaire" %}<span class="text-muted">nom non reconnu</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
       <td class="text-end">{{ x.attendu }}</td><td class="text-end">{{ x.recu }}</td><td class="text-end">{{ x.a_temps }}</td>
@@ -121,8 +173,8 @@
 </div>
 {% endif %}
 
-<div class="card mb-3"><div class="card-header bg-white"><strong>Structures qui envoient le moins leurs rapports</strong> <span class="small text-muted">— sur la période choisie, au moins 3 rapports attendus</span></div>
-  <div class="table-responsive"><table class="table table-sm align-middle mb-0 rma">
+<div id="suivi-rma" class="card mb-3"><div class="card-header bg-white"><strong>Structures qui envoient le moins leurs rapports</strong> <span class="small text-muted">— sur la période choisie, au moins 3 rapports attendus</span></div>
+  <div class="table-defilement table-defilement-page" role="region" aria-label="Structures à surveiller" tabindex="0"><table class="table table-entetes-fixes table-sm align-middle mb-0 rma">
     <thead class="table-light"><tr><th>Structure</th><th>Niveau</th><th>District › commune</th><th class="text-end">Attendus</th><th class="text-end">Reçus</th><th class="text-end">Complétude</th></tr></thead>
     {% for s in difficiles %}<tr><td>{{ s.nom }}</td><td class="small">{% if s.niveau == "csb" %}Formation sanitaire{% else %}Fokontany{% endif %}</td><td class="small">{{ s.district }} › {{ s.commune }}</td>
       <td class="text-end">{{ s.attendu }}</td><td class="text-end">{{ s.recu }}</td><td class="text-end"><span class="badge text-bg-{{ s.completude|couleur_taux }}">{{ s.completude|pourcent }}</span></td></tr>
@@ -146,9 +198,23 @@
       carteRMA(document.getElementById("carte"), document.getElementById("bulle"), JSON.parse(carte.textContent),
                "{% static 'geo/districts.geojson' %}", { cliquable: true });
     const courbe = document.getElementById("donnees-courbe");
-    if (courbe && document.getElementById("courbe")) courbeRMA(document.getElementById("courbe"), JSON.parse(courbe.textContent));
+    const evolution = document.getElementById("courbe");
+    const volumes = document.getElementById("volumes-rma");
+    if (courbe && evolution) {
+      const donnees = JSON.parse(courbe.textContent);
+      courbeRMA(evolution, donnees);
+      if (volumes) volumesRMA(volumes, donnees);
+    }
   }
   dessiner();
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "rma-region" || e.target.id === "rma-district") {
+      const commune = document.getElementById("rma-commune");
+      if (commune) commune.value = "";
+      const district = document.getElementById("rma-district");
+      if (district && e.target.id === "rma-region") district.value = "";
+    }
+  });
   document.addEventListener("eme:actualise", dessiner);
 })();
 </script>

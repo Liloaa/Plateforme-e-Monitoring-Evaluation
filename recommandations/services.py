@@ -39,6 +39,31 @@ def visibles(user):
     return qs.filter(filtre).distinct()
 
 
+def filtres_liste(params):
+    from tableaux_de_bord.views import valeurs
+    filtres = {cle: valeurs(params, cle) for cle in ("axe", "lead", "responsable", "statut", "urgence")}
+    return {**filtres, "q": params.get("q", ""), "cloture": params.get("cloture", "")}
+
+
+def filtrer_liste(qs, filtres, aujourd_hui):
+    if filtres["q"]:
+        q = filtres["q"]
+        qs = qs.filter(Q(sous_theme__icontains=q) | Q(constat__icontains=q) |
+                       Q(recommandations__icontains=q) | Q(texte_responsables__icontains=q))
+    for cle, champ in (("axe", "axe__libelle"), ("lead", "lead__code"), ("statut", "statut")):
+        if filtres[cle]:
+            qs = qs.filter(**{f"{champ}__in": filtres[cle]})
+    if filtres["responsable"]:
+        qs = qs.filter(responsables_lies__code__in=filtres["responsable"]).distinct()
+    for reco in qs:
+        urgence = urgence_affichee(reco, aujourd_hui)
+        if filtres["urgence"] and urgence not in filtres["urgence"]:
+            continue
+        proposition = cloture_proposee(reco)
+        if not filtres["cloture"] or proposition:
+            yield reco, urgence, proposition
+
+
 def peut_voir(user, reco):
     return visibles(user).filter(pk=reco.pk).exists()
 

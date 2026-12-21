@@ -1,0 +1,17 @@
+{% load static %}
+<noscript><p class="alert alert-warning">Activez JavaScript pour confirmer les opérations sur les comptes.</p></noscript>
+<dialog id="confirmation-compte" class="border rounded-3 p-4 shadow" style="width:min(94vw, 29rem)"
+        data-cible="{{ cible }}" data-numero="{{ numero }}" aria-labelledby="confirmation-titre" aria-describedby="confirmation-effet">
+  <h2 class="h5" id="confirmation-titre"></h2>
+  <p class="text-break fw-semibold" id="confirmation-cible"></p>
+  <p id="confirmation-effet"></p>
+  <div id="confirmation-saisie" class="mb-3" hidden>
+    <label for="confirmation-nom" class="form-label">Retapez l’identifiant pour confirmer la suppression.</label>
+    <input class="form-control" id="confirmation-nom" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="d-flex justify-content-end gap-2 flex-wrap">
+    <button type="button" class="btn btn-outline-secondary" id="confirmation-annuler" autofocus>Annuler</button>
+    <button type="button" class="btn btn-primary" id="confirmation-valider">Confirmer</button>
+  </div>
+</dialog>
+<script src="{% static 'js/confirmation_compte.js' %}"></script>

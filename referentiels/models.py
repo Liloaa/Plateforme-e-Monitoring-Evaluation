@@ -114,7 +114,8 @@ class Parametre(models.Model):
     SEUIL_ECARTS = "seuil_ecarts"          # RG6, en pourcentage
     DELAI_ATTENTE_ALERTE = "delai_attente"  # RG9, en jours
     VUE_PUBLIQUE = "vue_publique"  # "1" : tableau de bord public visible sans compte
-    DEFAUTS = {SEUIL_ECARTS: "100", DELAI_ATTENTE_ALERTE: "7", VUE_PUBLIQUE: "0"}
+    OBJECTIF_ABSORPTION = "objectif_absorption"  # en pourcentage : repère des jauges d'absorption (ch. 2.5)
+    DEFAUTS = {SEUIL_ECARTS: "100", DELAI_ATTENTE_ALERTE: "7", VUE_PUBLIQUE: "0", OBJECTIF_ABSORPTION: "80"}
 
     programme = models.ForeignKey(Programme, on_delete=models.CASCADE, related_name="parametres")
     cle = models.CharField(max_length=50)

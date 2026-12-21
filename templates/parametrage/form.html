@@ -1,9 +1,15 @@
 {% extends "base.html" %}
 {% block titre %}{{ c.titre }}{% endblock %}
 {% block contenu %}
-<nav class="small mb-2"><a href="{% url 'parametrage_liste' cle %}">← {{ c.titre }}</a></nav>
-<h1 class="h3 mb-3">{% if objet %}Modifier « {{ objet }} »{% else %}Ajouter un {{ c.singulier }}{% endif %}</h1>
+<nav class="small mb-2"><a href="{% url 'parametrage_liste' cle %}{% querystring %}">← {{ c.titre }}</a></nav>
+<h1 class="h3 mb-3 text-break">{% if objet %}Modifier « {{ objet }} »{% else %}Ajouter un {{ c.singulier }}{% endif %}</h1>
 <div class="card" style="max-width: 44rem"><div class="card-body">
+{% if objet and objet.nb %}
+<div class="alert alert-warning small">
+  <strong>{{ c.usage_libelle|default:"Activités" }} · {{ objet.nb }}</strong>
+  <div>Cette valeur est déjà utilisée. Vérifiez les répercussions sur les données liées avant d’enregistrer.</div>
+</div>
+{% endif %}
 <form method="post" novalidate>{% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
   {% for f in form %}
@@ -13,9 +19,9 @@
       {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
     </div>
   {% endfor %}
-  {% if objet and objet.nb %}<p class="small text-muted">Utilisé par {{ objet.nb }} activité(s).</p>{% endif %}
+
   <div class="d-flex gap-2 justify-content-end">
-    <a class="btn btn-outline-secondary" href="{% url 'parametrage_liste' cle %}">Annuler</a>
+    <a class="btn btn-outline-secondary" href="{% url 'parametrage_liste' cle %}{% querystring %}">Annuler</a>
     <button class="btn btn-primary">Enregistrer</button>
   </div>
 </form>

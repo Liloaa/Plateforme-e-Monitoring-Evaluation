@@ -1,6 +1,7 @@
 """RMA : import (RG11 région déduite du district), alias, lignes ignorées, remplacement des mois, indicateurs, écran."""
 import tempfile
 from decimal import Decimal
+from pathlib import Path
 
 import openpyxl
 from django.test import TestCase
@@ -147,16 +148,26 @@ class ImportEcranRMATests(BaseRMA):
         with open(fichier(comm=[comm("Maroantsetra", "x", "u1", "202601", 1, 1, 1)]), "rb") as fh:
             r = self.client.post(reverse("rma_importer"), {"fichier": fh})
         t = TacheFond.objects.get(type=TacheFond.CONTROLE_RMA)
+        fichier_temporaire = Path(t.parametres["chemin"])
         self.assertRedirects(r, reverse("tache", args=[t.pk]), fetch_redirect_response=False)
         self.assertContains(self.client.get(reverse("tache", args=[t.pk])), "En attente")
         taches.traiter_file()
         self.assertFalse(RapportRMA.objects.exists())  # contrôle seulement
+        self.assertTrue(fichier_temporaire.exists())
         self.assertContains(self.client.get(reverse("tache", args=[t.pk])), "Confirmer l")
-        self.client.post(reverse("tache_confirmer", args=[t.pk]))
+        options_retour = {"origine": "taches"}
+        detail = reverse("tache", args=[t.pk], query=options_retour)
+        liste = reverse("taches")
+        self.assertContains(self.client.get(liste), f'href="{detail}"')
+        self.assertContains(self.client.get(detail), f'href="{liste}">← Tâches de fond</a>')
+        confirmation = self.client.post(reverse("tache_confirmer", args=[t.pk], query=options_retour))
         taches.traiter_file()
         self.assertEqual(RapportRMA.objects.count(), 1)
         imp = TacheFond.objects.get(type=TacheFond.IMPORT_RMA)
+        self.assertRedirects(confirmation, reverse("tache", args=[imp.pk], query=options_retour),
+                             fetch_redirect_response=False)
         self.assertEqual(imp.etat, TacheFond.TERMINEE)
+        self.assertFalse(fichier_temporaire.exists())
         self.assertContains(self.client.get(reverse("tache", args=[imp.pk])), "Import terminé")
         # Une deuxième confirmation est refusée.
         self.client.post(reverse("tache_confirmer", args=[t.pk]))

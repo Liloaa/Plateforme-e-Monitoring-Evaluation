@@ -33,10 +33,24 @@ class ValidationServiceTests(BaseActivite):
         with self.assertRaises(PermissionDenied):
             services.valider(self.agmo, s)
 
-    def test_renvoyer_retablit_la_valeur_et_le_statut(self):
+    def test_valider_applique_la_proposition(self):
+        """RG8 : rien ne change avant la validation ; la validation applique la valeur et recalcule le statut."""
         s = self.soumettre_date(6, date(2026, 1, 15))
         self.activite.refresh_from_db()
+        self.assertEqual(self.activite.statut, StatutActivite.NON_DEMARREE)
+        self.assertIsNone(self.tache(6).date_realisation)
+        services.valider(self.resp, s)
+        self.activite.refresh_from_db()
+        self.assertEqual(self.tache(6).date_realisation, date(2026, 1, 15))
         self.assertEqual(self.activite.statut, StatutActivite.EN_COURS)
+
+    def test_retour_a_la_valeur_officielle_retire_la_proposition(self):
+        self.soumettre_date(6, date(2026, 1, 15))
+        services.enregistrer_realisation(self.agmo, self.tache(6), None, aujourd_hui=AUJOURD_HUI)
+        self.assertFalse(self.activite.saisies.filter(etat=EtatSaisie.SOUMISE).exists())
+
+    def test_renvoyer_laisse_la_valeur_officielle(self):
+        s = self.soumettre_date(6, date(2026, 1, 15))
         services.renvoyer(self.resp, s, "Pas de PV de démarrage", aujourd_hui=AUJOURD_HUI)
         self.activite.refresh_from_db()
         self.assertIsNone(self.tache(6).date_realisation)

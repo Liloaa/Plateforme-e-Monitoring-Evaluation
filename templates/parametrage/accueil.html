@@ -1,25 +1,31 @@
 {% extends "base.html" %}
 {% block titre %}Paramétrage{% endblock %}
 {% block contenu %}
-<h1 class="h3 mb-1">Paramétrage</h1>
-<p class="text-muted small mb-4">Listes de référence utilisées par les activités : remplace les feuilles Listes_Taches et Calcul, et les listes des colonnes D à K de Suivi_Activités. Réservé à l'administrateur ; chaque modification est historisée.</p>
+<header class="dashboard-header mb-3">
+  <div><h1>Paramétrage</h1><p class="text-muted small mb-0">Gérez les règles des programmes et les listes de référence.</p></div>
+  <a class="btn btn-sm btn-outline-primary" href="{% url 'journal_modifications' %}">Journal des modifications</a>
+</header>
+<h2 class="h6">Règles de suivi</h2>
 <div class="row g-3">
-  <div class="col-md-6 col-xl-4">
-    <a class="text-decoration-none text-body" href="{% url 'parametrage_types' %}"><div class="card h-100 border-primary"><div class="card-body">
-      <div class="d-flex justify-content-between"><h2 class="h6 mb-1">Types d'activité et étapes</h2><span class="badge text-bg-primary">{{ nb_types }} types · {{ nb_etapes }} étapes</span></div>
-      <p class="small text-muted mb-0">Feuille Listes_Taches : étapes de chaque type (F1…F12) et statut associé à chaque étape. C'est ce qui calcule le statut des activités.</p>
+  <div class="col-md-6">
+    <a class="d-block h-100 text-decoration-none text-body lien-parametre" href="{% url 'parametrage_types' %}"><div class="card h-100 border-primary"><div class="card-body">
+      <div class="d-flex flex-wrap gap-2 align-items-start justify-content-between"><h2 class="h6 mb-1">Types d'activité et étapes</h2><span class="badge text-bg-primary">{{ nb_types }} types · {{ nb_etapes }} étapes</span></div>
+      <p class="small text-muted mb-0">Définissez les étapes et les statuts associés à chaque type d’activité.</p>
     </div></div></a>
   </div>
-  <div class="col-md-6 col-xl-4">
-    <a class="text-decoration-none text-body" href="{% url 'parametrage_parametres' %}"><div class="card h-100 border-primary"><div class="card-body">
+  <div class="col-md-6">
+    <a class="d-block h-100 text-decoration-none text-body lien-parametre" href="{% url 'parametrage_parametres' %}"><div class="card h-100 border-primary"><div class="card-body">
       <h2 class="h6 mb-1">Paramètres</h2>
       <p class="small text-muted mb-0">Seuil de justification des écarts (RG6) et délai avant alerte des saisies non validées (RG9), par programme.</p>
     </div></div></a>
   </div>
+</div>
+<h2 class="h6 mt-4">Listes de référence</h2>
+<div class="row g-3">
   {% for cle, titre, aide, nombre in cartes %}
   <div class="col-md-6 col-xl-4">
-    <a class="text-decoration-none text-body" href="{% url 'parametrage_liste' cle %}"><div class="card h-100"><div class="card-body">
-      <div class="d-flex justify-content-between"><h2 class="h6 mb-1">{{ titre }}</h2><span class="badge text-bg-light">{{ nombre }}</span></div>
+    <a class="d-block h-100 text-decoration-none text-body lien-parametre" href="{% url 'parametrage_liste' cle %}"><div class="card h-100"><div class="card-body">
+      <div class="d-flex flex-wrap gap-2 align-items-start justify-content-between"><h2 class="h6 mb-1">{{ titre }}</h2><span class="badge text-bg-light">{{ nombre }}</span></div>
       <p class="small text-muted mb-0">{{ aide }}</p>
     </div></div></a>
   </div>

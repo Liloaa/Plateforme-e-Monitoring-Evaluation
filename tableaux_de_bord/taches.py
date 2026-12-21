@@ -1,7 +1,7 @@
 """Tableau de bord des tâches (cahier des charges, ch. 10) : KPIs, barres empilées par type d'activité et
 « Gantt T1–T10 » (grille : une ligne par activité, une colonne par étape du type, couleur = état de la tâche).
 
-Mêmes filtres que le tableau de bord des activités (ch. 6), plus le type d'activité.
+Mêmes filtres que le tableau de bord des activités (ch. 6).
 Une tâche est « en retard » avec la même règle que le délai des activités (RG3) et le Gantt de la fiche :
 date prévue dépassée, pas de date de réalisation, activité ni terminée ni abandonnée.
 """
@@ -48,19 +48,14 @@ def _fr(d):
     return d.strftime("%d/%m/%Y") if d else "—"
 
 
-def filtrer_types(qs, types):
-    return qs.filter(type__code__in=types) if types else qs
-
-
 def calculer_taches(params, visibles=None, aujourd_hui=None):
-    """params : filtres du tableau de bord (+ « type »). visibles : codes des activités dont l'utilisateur peut
+    """params : filtres du tableau de bord. visibles : codes des activités dont l'utilisateur peut
     ouvrir la fiche (lien), None = toutes."""
     from .views import filtrer, filtrer_couleur, valeurs
 
     aujourd_hui = aujourd_hui or date.today()
     base = Activite.objects.filter(archivee=False).select_related("type")
-    activites = filtrer_couleur(filtrer_types(filtrer(base, params), valeurs(params, "type")).prefetch_related("zones"),
-                                valeurs(params, "couleur"))
+    activites = filtrer_couleur(filtrer(base, params).prefetch_related("zones"), valeurs(params, "couleur"))
     activites = sorted(activites, key=lambda a: (a.type.code, a.code_tom2pro))
     ids = [a.pk for a in activites]
     taches = {}

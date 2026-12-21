@@ -14,10 +14,11 @@
    - Administrateur : vue d'ensemble, demandes de compte en attente, comptes verrouillés, écarts GC7 à expliquer.
 Chaque e-mail part au plus une fois par semaine à chaque personne (sauf envoi forcé).
 """
+import logging
 from datetime import date, timedelta
 
 from django.conf import settings
-from django.core.mail import EmailMessage, get_connection, send_mail
+from django.core.mail import EmailMessage, get_connection
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
@@ -29,6 +30,8 @@ from recommandations import services as reco
 from recommandations.models import Recommandation
 from referentiels.choix import EtatSaisie, StatutActivite, StatutRecommandation
 from referentiels.models import Parametre
+
+journal = logging.getLogger("eme.alertes")
 
 from .models import AlerteEcheance, AlerteEnvoyee
 
@@ -271,7 +274,18 @@ def envoyer_alertes(aujourd_hui=None, forcer=False):
     rapport = {"date": str(aujourd_hui), "envoyees": 0, "deja": 0, "sans_objet": 0, "detail": [],
                "echeances": 0, "echeances_envoyees": 0, "echeances_deja": 0, "echeances_sans_destinataire": 0,
                "delais_mis_a_jour": recalculer_delais(aujourd_hui)}
-    connexion = get_connection(fail_silently=True)
+    rapport["echecs"] = 0
+    connexion = get_connection(fail_silently=False)
+
+    def envoyer(message):
+        """Envoie un e-mail. Faux si le serveur d'envoi refuse ou ne répond pas : l'alerte n'est alors pas notée
+        comme envoyée, elle repartira au prochain passage (rattrapage du lundi, chaque jour de la semaine)."""
+        try:
+            return connexion.send_messages([message]) == 1
+        except Exception as e:  # pas d'Internet, mot de passe d'application refusé, quota Gmail…
+            rapport["echecs"] += 1
+            journal.warning("Alerte non envoyée à %s (%s : %s)", message.to[0], e.__class__.__name__, e)
+            return False
 
     # 1. Un e-mail par échéance et par destinataire.
     deja = set() if forcer else set(AlerteEcheance.objects.filter(date__gte=lundi).values_list("destinataire_id", "cle"))
@@ -280,18 +294,18 @@ def envoyer_alertes(aujourd_hui=None, forcer=False):
         if not e["destinataires"]:
             rapport["echeances_sans_destinataire"] += 1
             continue
-        messages_ = []
+        envoyes = []
         for u, roles in e["destinataires"]:
             if (u.pk, e["cle"]) in deja:
                 rapport["echeances_deja"] += 1
                 continue
-            messages_.append(EmailMessage(e["objet"], corps_echeance(u, e, roles), settings.DEFAULT_FROM_EMAIL, [u.email]))
-            AlerteEcheance.objects.update_or_create(destinataire=u, cle=e["cle"], date=aujourd_hui,
-                                                    defaults={"objet": e["objet"][:200]})
-        if messages_:
-            connexion.send_messages(messages_)
-            rapport["echeances_envoyees"] += len(messages_)
-            rapport["detail"].append(f"{e['objet']} → " + ", ".join(m.to[0] for m in messages_))
+            if envoyer(EmailMessage(e["objet"], corps_echeance(u, e, roles), settings.DEFAULT_FROM_EMAIL, [u.email])):
+                AlerteEcheance.objects.update_or_create(destinataire=u, cle=e["cle"], date=aujourd_hui,
+                                                        defaults={"objet": e["objet"][:200]})
+                envoyes.append(u.email)
+        if envoyes:
+            rapport["echeances_envoyees"] += len(envoyes)
+            rapport["detail"].append(f"{e['objet']} → " + ", ".join(envoyes))
 
     # 2. Récapitulatif par personne (le reste).
     for u in destinataires():
@@ -302,8 +316,9 @@ def envoyer_alertes(aujourd_hui=None, forcer=False):
         if not sections:
             rapport["sans_objet"] += 1
             continue
-        send_mail("e-M&E : vos points de la semaine", texte_email(u, sections), settings.DEFAULT_FROM_EMAIL,
-                  [u.email], fail_silently=True, connection=connexion)
+        if not envoyer(EmailMessage("e-M&E : vos points de la semaine", texte_email(u, sections),
+                                    settings.DEFAULT_FROM_EMAIL, [u.email])):
+            continue
         AlerteEnvoyee.objects.update_or_create(destinataire=u, date=aujourd_hui, defaults={
             "contenu": {"sections": [[t, [x for x, _ in items]] for t, items in sections]}})
         rapport["envoyees"] += 1

@@ -43,4 +43,23 @@ class FiltresMultiplesTests(BaseActivite):
         self.assertContains(r, a.code_tom2pro)
         # Aucun commentaire de gabarit ne doit fuiter dans la page (bug {# #} sur plusieurs lignes).
         self.assertNotContains(r, "{#")
-        self.assertContains(r, 'class="filtre-multiple"', count=7)
+        self.assertContains(r, 'class="filtre-multiple"', count=8)
+
+    def test_type_et_statut_sur_la_liste_les_tableaux_et_les_exports(self):
+        from exports.tests import ouvrir
+
+        self.client.force_login(self.agmo)
+        a = self.activite
+        for type_, statut, attendu in ((a.type.code, a.statut, 1), ("AUTRE", a.statut, 0),
+                                      (a.type.code, "Abandonnée", 0)):
+            with self.subTest(type=type_, statut=statut):
+                params = {"type": ["INCONNU", type_], "statut": statut}
+                liste = self.client.get(reverse("mes_activites"), params)
+                self.assertEqual(len(liste.context["lignes"]), attendu)
+                tableau = self.client.get(reverse("api_tableau_de_bord"), params).json()
+                self.assertEqual(tableau["total"]["nombre_activites"], attendu)
+                taches = self.client.get(reverse("api_taches"), params).json()
+                self.assertEqual(taches["total"]["nb_activites"], attendu)
+                export = ouvrir(self.client.get(reverse("export_tableau_de_bord"), params))
+                valeurs = dict(export["Synthèse"].iter_rows(min_row=6, max_col=2, values_only=True))
+                self.assertEqual(valeurs["Nombre d'activités"], attendu)

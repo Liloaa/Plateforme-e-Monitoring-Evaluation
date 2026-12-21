@@ -97,6 +97,21 @@ class Activite(models.Model):
             return None
         return self.resultat_realise / self.cible
 
+    def budget_module(self):
+        """Budget pluriannuel de toutes les activités (non archivées) du même module."""
+        from django.db.models import Sum
+        return Activite.objects.filter(intervention__module_id=self.intervention.module_id, archivee=False) \
+            .aggregate(s=Sum("budget_pluriannuel"))["s"] or 0
+
+    def contribution_module(self, budget_module=None):
+        """Q4 (16/12/2026) : contribution de l'activité au taux pondéré de son module,
+        Pᵢ = (résultat / cible) × budget de l'activité / budget du module. None sans résultat."""
+        t = self.taux_physique()
+        b = self.budget_module() if budget_module is None else budget_module
+        if t is None or not b:
+            return None
+        return t * self.budget_pluriannuel / b
+
     def forecast_effectif(self):
         """Colonne P : vaut O par défaut, sauf si une valeur a été saisie."""
         return self.budget_restant() if self.forecast_reste is None else self.forecast_reste

@@ -13,7 +13,7 @@
 
 {% if en_attente %}
 <div class="alert alert-warning py-2">
-  Chiffres à jour, dont <strong>{{ en_attente }} saisie{{ en_attente|pluralize }} en attente de validation</strong> par les Responsables UCP.
+  Chiffres validés uniquement : <strong>{{ en_attente }} saisie{{ en_attente|pluralize }} en attente de validation</strong> par les Responsables UCP {% if en_attente > 1 %}ne sont pas encore comptées{% else %}n'est pas encore comptée{% endif %}.
 </div>
 {% endif %}
 
@@ -21,7 +21,7 @@
   {% for cle, options in choix.items %}{% if cle != "district" or options %}
   <div class="col-md">
     <select class="form-select" name="{{ cle }}" onchange="this.form.submit()">
-      <option value="">{% if cle == "module" %}Tous les modules{% elif cle == "groupe" %}Tous les groupes de coût{% elif cle == "agmo" %}Toutes les AGMO{% elif cle == "region" %}Toutes les régions{% elif cle == "district" %}Tous les districts{% elif cle == "couleur" %}Toutes les couleurs{% else %}Tous les responsables{% endif %}</option>
+      <option value="">{% if cle == "module" %}Tous les modules{% elif cle == "groupe" %}Tous les groupes de coût{% elif cle == "agmo" %}Toutes les AGMO{% elif cle == "region" %}Toutes les régions{% elif cle == "district" %}Tous les districts{% elif cle == "couleur" %}Toutes les couleurs{% elif cle == "type" %}Tous les types d’activité{% elif cle == "statut" %}Tous les statuts{% else %}Tous les responsables{% endif %}</option>
       {% for v, l in options %}<option value="{{ v }}" {% if params|cle:cle == v %}selected{% endif %}>{{ l|truncatechars:60 }}</option>{% endfor %}
     </select>
   </div>
@@ -80,8 +80,8 @@
   {% for tab in tableaux %}
   <div class="tab-pane fade {% if forloop.first %}show active{% endif %} p-3" id="axe-{{ tab.cle }}">
     <h3 class="h6">Technico-financier et forecast</h3>
-    <div class="table-responsive mb-4">
-    <table class="table table-sm table-hover align-middle tdb-chiffres">
+    <div class="table-defilement mb-4" role="region" aria-label="Tableau technico-financier" tabindex="0">
+    <table class="table table-entetes-fixes table-sm table-hover align-middle tdb-chiffres">
       <thead class="table-light"><tr>
         <th>{{ tab.titre }}</th><th class="text-end">Budget</th><th class="text-end">Réalisation</th><th class="text-end">% Absorption</th>
         <th class="text-end">Restant</th><th class="text-end">Activités</th><th class="text-end">Clôturées</th><th class="text-end">% Clôture</th>
@@ -123,8 +123,8 @@
     </div>
 
     <h3 class="h6">Statut des activités</h3>
-    <div class="table-responsive">
-    <table class="table table-sm align-middle mb-0">
+    <div class="table-defilement table-defilement-page" role="region" aria-label="Statuts des activités" tabindex="0">
+    <table class="table table-entetes-fixes table-sm align-middle mb-0">
       <thead class="table-light"><tr>
         <th>{{ tab.titre }}</th>
         {% for c, lib in statuts %}<th class="text-end"><span class="badge text-bg-{{ c|couleur_statut }}">{{ lib }}</span></th>{% endfor %}

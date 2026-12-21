@@ -34,15 +34,25 @@ class DescenteRMATests(TestCase):
         self.assertEqual([x["nom"] for x in s], ["Fkt 2", "Fkt 1"])  # la plus faible complétude d'abord
 
     def test_ecran_et_export(self):
+        from decimal import Decimal
+
+        from exports.tests import ouvrir
+
         self.client.force_login(self.u)
         r = self.client.get(reverse("rma"), {"district": "MG11101", "debut": "202601", "fin": "202601"})
         self.assertContains(r, "Complétude par commune")
         self.assertContains(r, "Analamanga")  # région déduite du district
+        self.assertContains(r, "Rapports attendus, reçus et non reçus par mois")
+        self.assertEqual(r.context["courbe"]["attendus"], [3])
+        self.assertEqual(r.context["courbe"]["recus"], [2])
+        self.assertEqual(r.context["couverture"], {"communes": 2, "couvertes": 1, "taux": Decimal("0.5")})
         r = self.client.get(reverse("rma"), {"district": "MG11101", "commune": "MG11101001", "debut": "202601", "fin": "202601"})
         self.assertContains(r, "Fokontany et formations sanitaires — commune Commune A")
         self.assertContains(r, "Fkt 2")
+        self.assertEqual(r.context["couverture"], {"communes": 1, "couvertes": 1, "taux": Decimal("1")})
         x = self.client.get(reverse("export_rma"), {"district": "MG11101", "commune": "MG11101001", "debut": "202601", "fin": "202601"})
-        self.assertEqual(x.status_code, 200)
+        feuille = ouvrir(x)["Couverture des communes"]
+        self.assertEqual([c.value for c in feuille[feuille.max_row]], [1, 1, 1])
 
 
 class FokontanyGPSTests(TestCase):

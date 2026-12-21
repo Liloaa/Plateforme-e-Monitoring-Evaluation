@@ -11,6 +11,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, ProtectedError
 from django.http import Http404
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -199,8 +200,21 @@ def liste(request, cle):
     _admin(request)
     config = _config(cle)
     qs = config["modele"].objects.annotate(nb=Count(config["usage"], distinct=True)).order_by(*config["ordre"])
-    lignes = [(o, [_valeur(o, c) for c, _ in config["colonnes"]]) for o in qs]
-    return render(request, "parametrage/liste.html", {"cle": cle, "c": config, "lignes": lignes})
+    recherche = request.GET.get("q", "").strip()
+    usage = request.GET.get("usage", "")
+    total = qs.count()
+    if usage in ("lie", "libre"):
+        qs = qs.filter(nb=0) if usage == "libre" else qs.filter(nb__gt=0)
+    lignes = []
+    termes = recherche.casefold().split()
+    for objet in qs:
+        valeurs = [_valeur(objet, champ) for champ, _ in config["colonnes"]]
+        texte = " ".join(str(v) for v in valeurs if v is not None).casefold()
+        if all(mot in texte for mot in termes):
+            lignes.append((objet, valeurs))
+    return render(request, "parametrage/liste.html", {
+        "cle": cle, "c": config, "lignes": lignes, "total": total, "q": recherche, "usage": usage,
+    })
 
 
 @login_required
@@ -213,7 +227,7 @@ def editer(request, cle, pk=None):
     if request.method == "POST" and form.is_valid():
         o = form.save()
         messages.success(request, f"{config['singulier'].capitalize()} « {o} » enregistré.")
-        return redirect("parametrage_liste", cle=cle)
+        return redirect(reverse("parametrage_liste", args=[cle], query=request.GET))
     return render(request, "parametrage/form.html", {"cle": cle, "c": config, "form": form, "objet": objet})
 
 
@@ -230,7 +244,7 @@ def supprimer(request, cle, pk):
         conseil = " Archivez-le plutôt." if "archive" in config["champs"] else ""
         messages.error(request, f"« {objet} » est encore utilisé (activités, comptes ou sous-éléments) : "
                                 f"impossible de le supprimer.{conseil}")
-    return redirect("parametrage_liste", cle=cle)
+    return redirect(reverse("parametrage_liste", args=[cle], query=request.GET))
 
 
 # --- Types d'activité et étapes (Listes_Taches) -------------------------------------------
@@ -355,6 +369,10 @@ class ParametresForm(forms.Form):
         label="Délai avant alerte d'une saisie non validée (jours)", min_value=1, max_value=60,
         help_text="RG9 : utilisé par les alertes du lundi.",
         widget=forms.NumberInput(attrs={"class": "form-control"}))
+    objectif_absorption = forms.DecimalField(
+        label="Objectif d'absorption budgétaire (%)", min_value=0, max_value=100, decimal_places=2,
+        help_text="Repère tracé sur les jauges d'absorption des tableaux de bord activités et budget GC7.",
+        widget=forms.NumberInput(attrs={"class": "form-control", "step": "any"}))
     vue_publique = forms.BooleanField(
         label="Publier le tableau de bord public (sans compte)", required=False,
         help_text="Chiffres agrégés seulement : aucune activité, aucun nom, aucun commentaire. Adresse : /public/.",
@@ -370,11 +388,12 @@ def parametres(request):
     if programme is None:
         messages.info(request, "Créez d'abord un programme.")
         return redirect("parametrage_liste", cle="programmes")
-    initial = {c: Parametre.lire(programme, c) for c in (Parametre.SEUIL_ECARTS, Parametre.DELAI_ATTENTE_ALERTE)}
+    initial = {c: Parametre.lire(programme, c) for c in (Parametre.SEUIL_ECARTS, Parametre.DELAI_ATTENTE_ALERTE,
+                                                          Parametre.OBJECTIF_ABSORPTION)}
     initial["vue_publique"] = Parametre.lire(programme, Parametre.VUE_PUBLIQUE) == "1"
     form = ParametresForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
-        for cle in (Parametre.SEUIL_ECARTS, Parametre.DELAI_ATTENTE_ALERTE):
+        for cle in (Parametre.SEUIL_ECARTS, Parametre.DELAI_ATTENTE_ALERTE, Parametre.OBJECTIF_ABSORPTION):
             v = form.cleaned_data[cle]
             texte = format(v.normalize(), "f") if hasattr(v, "normalize") else str(v)  # 100 et non 1E+2
             Parametre.objects.update_or_create(programme=programme, cle=cle, defaults={"valeur": texte})

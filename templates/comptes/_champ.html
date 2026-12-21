@@ -1,0 +1,5 @@
+<div class="{% if large %}col-12{% else %}col-md-6{% endif %}">
+  {{ f.label_tag }}{{ f }}
+  {% if f.help_text %}<div id="{{ f.auto_id }}_helptext" class="form-text">{{ f.help_text }}</div>{% endif %}
+  {% if f.errors %}<div id="{{ f.auto_id }}_error" class="text-danger small" role="alert">{{ f.errors|join:" " }}</div>{% endif %}
+</div>

@@ -201,7 +201,7 @@ class DemandeEtGestionTests(TestCase):
         form = r.context["form"]
         self.assertEqual(form.initial["username"], "hery.rabe")
         data = {k: v for k, v in form.initial.items() if v not in (None, False)}
-        data.update(action="valider", entite=self.dsb.pk, est_agmo="on")
+        data.update(action="valider", confirmation=f"valider:{d.pk}", entite=self.dsb.pk, role="AgMo")
         r = self.client.post(reverse("comptes_demande", args=[d.pk]), data)
         self.assertRedirects(r, reverse("comptes"), fetch_redirect_response=False)
         u = Utilisateur.objects.get(username="hery.rabe")
@@ -215,10 +215,10 @@ class DemandeEtGestionTests(TestCase):
         self.demande()
         d = DemandeCompte.objects.get()
         self.client.force_login(self.admin)
-        self.client.post(reverse("comptes_demande", args=[d.pk]), {"action": "refuser", "motif_refus": ""})
+        self.client.post(reverse("comptes_demande", args=[d.pk]), {"action": "refuser", "confirmation": f"refuser:{d.pk}", "motif_refus": ""})
         d.refresh_from_db()
         self.assertEqual(d.etat, "En attente")
-        self.client.post(reverse("comptes_demande", args=[d.pk]), {"action": "refuser", "motif_refus": "Hors périmètre"})
+        self.client.post(reverse("comptes_demande", args=[d.pk]), {"action": "refuser", "confirmation": f"refuser:{d.pk}", "motif_refus": "Hors périmètre"})
         d.refresh_from_db()
         self.assertEqual(d.etat, "Refusé")
         self.assertIn("Hors périmètre", mail.outbox[-1].body)
@@ -250,10 +250,10 @@ class DemandeEtGestionTests(TestCase):
         u.save()
         self.client.force_login(self.admin)
         for action in ("double_auth", "deverrouiller", "desactiver"):
-            self.client.post(reverse("comptes_action", args=[u.pk]), {"action": action})
+            self.client.post(reverse("comptes_action", args=[u.pk]), {"action": action, "confirmation": f"{action}:{u.pk}"})
         u.refresh_from_db()
         self.assertEqual((u.totp_secret, u.est_verrouille(), u.is_active, u.etat), ("", False, False, "Désactivé"))
-        r = self.client.post(reverse("comptes_compte", args=[u.pk]), {"action": "mdp", "mdp_temporaire": "Nouveau2027ab"})
+        r = self.client.post(reverse("comptes_compte", args=[u.pk]), {"action": "mdp", "confirmation": f"mdp:{u.pk}", "mdp_temporaire": "Nouveau2027ab"})
         self.assertRedirects(r, reverse("comptes_compte", args=[u.pk]), fetch_redirect_response=False)
         self.assertIn("Nouveau2027ab", mail.outbox[-1].body)
 
@@ -299,8 +299,9 @@ class IdentifiantEtEmailTests(TestCase):
 
     def creer(self):
         return self.client.post(reverse("comptes_nouveau"), {
+            "action": "creer", "confirmation": "creer:nouveau",
             "username": "voahirana.rakoto", "first_name": "Voahirana", "last_name": "Rakoto", "email": "v@sante.mg",
-            "est_agmo": "on", "entite": self.dsb.pk, "mdp_temporaire": "Temporaire2026x"}, follow=True)
+            "role": "AgMo", "entite": self.dsb.pk, "mdp_temporaire": "Temporaire2026x"}, follow=True)
 
     def test_email_envoye(self):
         r = self.creer()

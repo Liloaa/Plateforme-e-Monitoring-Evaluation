@@ -1,9 +1,29 @@
 /* Carte RMA (24 régions / districts, SVG sans service extérieur) et courbe mensuelle.
  * Utilisées par l'écran RMA et par le tableau de bord public. */
 window.carteRMA = function (svg, bulle, donnees, urlGeo, options) {
+  function placerBulle(ev) {
+    const cadre = svg.parentElement.getBoundingClientRect();
+    bulle.style.display = "block";
+    const x = ev.clientX - cadre.left;
+    const y = ev.clientY - cadre.top;
+    const largeur = bulle.offsetWidth;
+    const hauteur = bulle.offsetHeight;
+    bulle.style.left = Math.max(4, x + largeur + 16 > cadre.width ? x - largeur - 12 : x + 12) + "px";
+    bulle.style.top = Math.max(4, y + hauteur + 16 > cadre.height ? y - hauteur - 12 : y + 12) + "px";
+  }
   options = options || {};
-  const couleur = v => v === null || v === undefined ? "#e9ecef" : v < 30 ? "#FF0000" : v < 60 ? "#FFC000" : v <= 95 ? "#0070C0" : "#00B050";
+  const palette = { rouge: "#FF0000", jaune: "#FFC000", bleu: "#0070C0", vert: "#00B050" };
+  const couleur = v => {
+    if (v == null) return "#e9ecef";
+    const cle = v < 30 ? "rouge" : v < 60 ? "jaune" : v <= 95 ? "bleu" : "vert";
+    return !donnees.couleur || donnees.couleur === cle ? palette[cle] : "#e9ecef";
+  };
   const fr = v => v === null || v === undefined ? "—" : v.toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " %";
+  const texte = document.createElement("span");
+  const echapper = valeur => {
+    texte.textContent = valeur;
+    return texte.innerHTML;
+  };
   const NS = "http://www.w3.org/2000/svg";
   let vue = donnees.region ? "districts" : "regions";
   // Sans rechargement de la page si navigation_ajax.js est chargé, sinon navigation classique.
@@ -76,11 +96,9 @@ window.carteRMA = function (svg, bulle, donnees, urlGeo, options) {
         const d = info(el); if (!d) return;
         if (!survol.dataset.cle || survol.dataset.cle !== (el.dataset.region + el.dataset.district + vue)) {
           survol.dataset.cle = el.dataset.region + el.dataset.district + vue; surligner(el); }
-        bulle.innerHTML = `<strong>${d.nom}</strong><br>Complétude : ${fr(d.c)}<br>Promptitude : ${fr(d.p)}<br>` +
+        bulle.innerHTML = `<strong>${echapper(d.nom)}</strong><br>Complétude : ${fr(d.c)}<br>Promptitude : ${fr(d.p)}<br>` +
           `<span class="text-muted">${(d.recu || 0).toLocaleString("fr-FR")} reçus / ${(d.attendu || 0).toLocaleString("fr-FR")} attendus</span>`;
-        const r = svg.parentElement.getBoundingClientRect();
-        bulle.style.left = (e.clientX - r.left + 12) + "px"; bulle.style.top = (e.clientY - r.top + 12) + "px";
-        bulle.style.display = "block";
+        placerBulle(e);
       });
       el.addEventListener("mouseleave", () => { bulle.style.display = "none"; survol.innerHTML = ""; survol.dataset.cle = ""; });
       el.addEventListener("click", () => {
@@ -93,7 +111,10 @@ window.carteRMA = function (svg, bulle, donnees, urlGeo, options) {
     });
     document.querySelectorAll("[data-vue]").forEach(b => b.addEventListener("click", () => {
       vue = b.dataset.vue;
-      document.querySelectorAll("[data-vue]").forEach(x => x.classList.toggle("active", x === b));
+      document.querySelectorAll("[data-vue]").forEach(x => {
+        x.classList.toggle("active", x === b);
+        x.setAttribute("aria-pressed", String(x === b));
+      });
       peindre();
     }));
   });
@@ -135,13 +156,11 @@ window.carteRMA = function (svg, bulle, donnees, urlGeo, options) {
   function bulleSur(el, html) {
     el.addEventListener("mousemove", ev => {
       bulle.innerHTML = html;
-      const b = svg.parentElement.getBoundingClientRect();
-      bulle.style.left = (ev.clientX - b.left + 12) + "px"; bulle.style.top = (ev.clientY - b.top + 12) + "px";
-      bulle.style.display = "block";
+      placerBulle(ev);
     });
     el.addEventListener("mouseleave", () => { bulle.style.display = "none"; });
   }
-  const chiffres = (nom, c, quoi) => `<strong>${nom}</strong>${quoi ? " (" + quoi + ")" : ""}<br>` + (c && c.attendu
+  const chiffres = (nom, c, quoi) => `<strong>${echapper(nom)}</strong>${quoi ? " (" + quoi + ")" : ""}<br>` + (c && c.attendu
     ? `Complétude : ${fr(c.c)}<br>Promptitude : ${fr(c.p)}<br><span class="text-muted">${(c.recu || 0).toLocaleString("fr-FR")} reçus / ${c.attendu.toLocaleString("fr-FR")} attendus</span>`
     : `<span class="text-muted">Aucun rapport attendu sur la période</span>`);
   const versCommune = pc => { if (!options.cliquable) return; const u = new URL(location.href); u.searchParams.set("commune", pc); aller(u); };
@@ -176,8 +195,8 @@ window.carteRMA = function (svg, bulle, donnees, urlGeo, options) {
       const x = parPcode[f.properties.pcode];
       const el = element("path", {d: chemin(f, proj), fill: x ? couleur(x.attendu ? x.c : null) : "#e9ecef", stroke: "#fff", "stroke-width": 0.7,
                                   "stroke-linejoin": "round"});
-      bulleSur(el, x ? chiffres(x.nom, x, "fokontany") + (x.approche ? `<br><span class="text-muted">Rapproché par un nom proche : ${f.properties.nom}</span>` : "")
-                     : `<strong>${f.properties.nom}</strong> (fokontany)<br><span class="text-muted">Aucun RMA rattaché à ce fokontany</span>`);
+      bulleSur(el, x ? chiffres(x.nom, x, "fokontany") + (x.approche ? `<br><span class="text-muted">Rapproché par un nom proche : ${echapper(f.properties.nom)}</span>` : "")
+                     : `<strong>${echapper(f.properties.nom)}</strong> (fokontany)<br><span class="text-muted">Aucun RMA rattaché à ce fokontany</span>`);
       el.addEventListener("mouseenter", () => el.setAttribute("stroke", "#191919"));
       el.addEventListener("mouseleave", () => el.setAttribute("stroke", "#fff"));
     });
@@ -186,7 +205,7 @@ window.carteRMA = function (svg, bulle, donnees, urlGeo, options) {
     if (c && c.x !== null) {
       const [cx, cy] = proj([c.x, c.y]);
       bulleSur(element("rect", {x: cx - 4, y: cy - 4, width: 8, height: 8, fill: "#fff", stroke: "#191919", "stroke-width": 1.6,
-                                transform: `rotate(45 ${cx} ${cy})`}), `<strong>${c.nom}</strong> (chef-lieu de commune)`);
+                                transform: `rotate(45 ${cx} ${cy})`}), `<strong>${echapper(c.nom)}</strong> (chef-lieu de commune)`);
     }
   }
 
@@ -220,29 +239,27 @@ window.carteRMA = function (svg, bulle, donnees, urlGeo, options) {
       const bulleSur = (el, html) => {
         el.addEventListener("mousemove", ev => {
           bulle.innerHTML = html;
-          const b = svg.parentElement.getBoundingClientRect();
-          bulle.style.left = (ev.clientX - b.left + 12) + "px"; bulle.style.top = (ev.clientY - b.top + 12) + "px";
-          bulle.style.display = "block";
+          placerBulle(ev);
         });
         el.addEventListener("mouseleave", () => { bulle.style.display = "none"; });
       };
       // Communes voisines en gris, chef-lieu de la commune choisie en losange, fokontany en couleur.
       pts.filter(([pc]) => pc !== donnees.commune).forEach(([, c]) => {
-        const [cx, cy] = proj([c.x, c.y]); bulleSur(nouveau("circle", {cx, cy, r: 3, fill: "#adb5bd"}), `<strong>${c.nom}</strong>`);
+        const [cx, cy] = proj([c.x, c.y]); bulleSur(nouveau("circle", {cx, cy, r: 3, fill: "#adb5bd"}), `<strong>${echapper(c.nom)}</strong>`);
       });
       const maxF = Math.max(1, ...fkt.map(p => p.attendu || 0));
       fkt.slice().sort((a, b) => (b.attendu || 0) - (a.attendu || 0)).forEach(p => {
         const [cx, cy] = proj([p.x, p.y]);
         const el = nouveau("circle", {cx, cy, r: p.attendu ? 4 + 6 * Math.sqrt(p.attendu / maxF) : 3, fill: couleur(p.attendu ? p.c : null),
                                       stroke: "#191919", "stroke-width": p.approche ? 1 : 0.6, "stroke-dasharray": p.approche ? "2 1.5" : "none"});
-        bulleSur(el, `<strong>${p.nom}</strong> (fokontany)<br>Complétude : ${fr(p.c)}<br>Promptitude : ${fr(p.p)}<br>` +
+        bulleSur(el, `<strong>${echapper(p.nom)}</strong> (fokontany)<br>Complétude : ${fr(p.c)}<br>Promptitude : ${fr(p.p)}<br>` +
           `<span class="text-muted">${p.recu} reçus / ${p.attendu} attendus${p.approche ? "<br>Position approchée (nom proche)" : ""}</span>`);
       });
       const c = donnees.communes[donnees.commune];
       if (c && c.x !== null) {
         const [cx, cy] = proj([c.x, c.y]);
         bulleSur(nouveau("rect", {x: cx - 5, y: cy - 5, width: 10, height: 10, fill: "#fff", stroke: "#191919", "stroke-width": 2,
-                                  transform: `rotate(45 ${cx} ${cy})`}), `<strong>${c.nom}</strong> (chef-lieu de commune)`);
+                                  transform: `rotate(45 ${cx} ${cy})`}), `<strong>${echapper(c.nom)}</strong> (chef-lieu de commune)`);
       }
       return;
     }
@@ -254,11 +271,9 @@ window.carteRMA = function (svg, bulle, donnees, urlGeo, options) {
       const rond = nouveau("circle", {cx, cy, r, fill: couleur(c.attendu ? c.c : null), stroke: choisie ? "#191919" : "#fff",
                                       "stroke-width": choisie ? 3 : 1.2, cursor: "pointer"});
       rond.addEventListener("mousemove", ev => {
-        bulle.innerHTML = `<strong>${c.nom}</strong><br>Complétude : ${fr(c.c)}<br>Promptitude : ${fr(c.p)}<br>` +
+        bulle.innerHTML = `<strong>${echapper(c.nom)}</strong><br>Complétude : ${fr(c.c)}<br>Promptitude : ${fr(c.p)}<br>` +
           `<span class="text-muted">${(c.recu || 0).toLocaleString("fr-FR")} reçus / ${(c.attendu || 0).toLocaleString("fr-FR")} attendus</span>`;
-        const b = svg.parentElement.getBoundingClientRect();
-        bulle.style.left = (ev.clientX - b.left + 12) + "px"; bulle.style.top = (ev.clientY - b.top + 12) + "px";
-        bulle.style.display = "block";
+        placerBulle(ev);
       });
       rond.addEventListener("mouseleave", () => { bulle.style.display = "none"; });
       rond.addEventListener("click", () => {
@@ -285,4 +300,22 @@ window.courbeRMA = function (canvas, courbe) {
                    tooltip: { callbacks: { label: c => `${c.dataset.label} : ${fr(c.parsed.y)}` } } } },
     });
   }
+};
+
+window.volumesRMA = function (canvas, series) {
+  new Chart(canvas, {
+    type: "bar",
+    data: { labels: series.libelles, datasets: [
+      { label: "Attendus", data: series.attendus, backgroundColor: "#52677e" },
+      { label: "Reçus", data: series.recus, backgroundColor: "#117c84" },
+      { label: "Non reçus", data: series.attendus.map((n, i) => n - series.recus[i]), backgroundColor: "#f47230" },
+    ] },
+    options: {
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } },
+        x: { ticks: { maxRotation: 0, autoSkip: true } } },
+      plugins: { legend: { position: "top", align: "start", labels: { boxWidth: 12 } } },
+    },
+  });
 };

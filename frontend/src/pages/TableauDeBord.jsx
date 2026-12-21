@@ -4,21 +4,89 @@ import { useEffect, useMemo, useState } from "react";
 import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from "chart.js";
 import { Bar } from "react-chartjs-2";
 import { filtresDepuisUrl, filtresVersUrl, lire } from "../api.js";
-import { COULEURS_STATUT, couleurAbsorption, couleurTaux, entier, montant, pourcent } from "../format.js";
+import { COULEURS_STATUT, HEX_TAUX, couleurAbsorption, couleurTaux, entier, montant, pourcent } from "../format.js";
 import { BadgeTaux, CarteChiffre, Chargement, Erreur } from "../composants/Communs.jsx";
 import Repartition from "../composants/Repartition.jsx";
 import CarteActivites from "../composants/CarteActivites.jsx";
-import Jauge from "../composants/Jauge.jsx";
 import MultiSelecteur from "../composants/MultiSelecteur.jsx";
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
-const CLES = ["module", "groupe", "element", "agmo", "responsable", "region", "district", "periode", "couleur"];
+const CLES = ["module", "groupe", "element", "agmo", "responsable", "region", "district", "periode", "couleur", "type", "statut"];
 const TOUS = { module: "Tous les modules", groupe: "Tous les groupes de coût", element: "Tous les éléments de coût",
   agmo: "Toutes les AGMO", responsable: "Tous les responsables", region: "Toutes les régions",
-  district: "Tous les districts", periode: "Toutes les périodes", couleur: "Toutes les couleurs" };
+  district: "Tous les districts", periode: "Toutes les périodes", couleur: "Toutes les couleurs",
+  type: "Tous les types d’activité", statut: "Tous les statuts" };
 const COURT = { module: "Modules", groupe: "Groupes", element: "Éléments", agmo: "AGMO", responsable: "Responsables",
-  region: "Régions", district: "Districts", periode: "Périodes", couleur: "Couleurs" };
+  region: "Régions", district: "Districts", periode: "Périodes", couleur: "Couleurs", type: "Types d’activité", statut: "Statuts" };
+
+const FILTRES_PRINCIPAUX = ["module", "region", "agmo", "periode"];
+const LIBELLES_PRINCIPAUX = { module: "Module", region: "Région", agmo: "Entité AgMo", periode: "Période" };
+const SEUILS = [["taux-rouge", "Moins de 30 %"], ["taux-jaune", "30 % à moins de 60 %"],
+  ["taux-bleu", "60 à 95 %"], ["taux-vert", "Plus de 95 %"]];
+const TEINTES_STATUT = {
+  "Terminée": "#117c84", "En cours": "#7ebfc2", "Démarrée": "#427183",
+  "Initiée": "#3b5f7c", "Abandonnée": "#97a6bb", "Non démarrée": "#c8d3df",
+};
+
+const positionSurBarre = (taux) => Math.max(0, Math.min(1, taux)) * 100 + "%";
+
+function BarreTaux({ taux, cible, couleur }) {
+  return (
+    <div className="dashboard-track" aria-hidden="true">
+      {taux != null && <span className="dashboard-track-fill" style={{ width: positionSurBarre(taux), backgroundColor: HEX_TAUX[couleur] }} />}
+      {cible > 0 && cible <= 1 && <span className="dashboard-track-target" style={{ left: positionSurBarre(cible) }} />}
+    </div>
+  );
+}
+
+function CarteTaux({ titre, taux, cible, couleur = couleurTaux(taux), sous }) {
+  return <div className="card h-100"><div className="card-body">
+    <div className="small text-muted">{titre}</div>
+    <div className="dashboard-value my-1">{pourcent(taux, 1)}</div>
+    <BarreTaux taux={taux} cible={cible} couleur={couleur} />
+    <div className="small text-muted mt-2">{sous}</div>
+  </div></div>;
+}
+
+function AbsorptionParModule({ modules, cible }) {
+  const lignes = [...modules].sort((a, b) => (b.ind.taux_absorption ?? -Infinity) - (a.ind.taux_absorption ?? -Infinity));
+  return <div className="card mb-3"><div className="card-body">
+    <div className="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+      <h2 className="dashboard-title mb-0">Taux d’absorption par module</h2>
+      <div className="dashboard-legend small text-muted">
+        {SEUILS.map(([couleur, libelle]) => <span key={couleur}><span className="dashboard-key" style={{ backgroundColor: HEX_TAUX[couleur] }} />{libelle}</span>)}
+        {cible != null && <span><span className="dashboard-key dashboard-target-key" />Objectif {pourcent(cible, 0)}</span>}
+      </div>
+    </div>
+    {lignes.length === 0 && <p className="small text-muted mb-0">Aucun module pour les filtres choisis.</p>}
+    {lignes.map(({ valeur, libelle, ind }) => (
+      <div className="dashboard-module" key={valeur}>
+        <span>{libelle} <span className="text-muted">· {entier(ind.nombre_activites)} act.</span></span>
+        <BarreTaux taux={ind.taux_absorption} cible={cible} couleur={couleurAbsorption(ind.taux_absorption)} />
+        <strong className="text-end text-nowrap">{pourcent(ind.taux_absorption, 1)}</strong>
+      </div>
+    ))}
+  </div></div>;
+}
+
+function StatutsActivites({ statuts, total }) {
+  const lignes = statuts.map((s) => ({ ...s, nombre: total.par_statut[s.code] || 0 }))
+    .filter((s) => s.nombre > 0).sort((a, b) => b.nombre - a.nombre);
+  return <div className="card h-100"><div className="card-body">
+    <h2 className="dashboard-title">Activités par statut</h2>
+    {lignes.length === 0 ? <p className="small text-muted mb-0">Aucune activité pour les filtres choisis.</p> : <>
+      <div className="dashboard-status-track mb-2" aria-hidden="true">
+        {lignes.map((s) => <span key={s.code} style={{ backgroundColor: TEINTES_STATUT[s.code], flex: s.nombre }} />)}
+      </div>
+      <dl className="dashboard-stat-list row gx-3">
+        {lignes.map((s) => <div className="col-sm-6" key={s.code}>
+          <dt><span className="dashboard-key" style={{ backgroundColor: TEINTES_STATUT[s.code] }} />{s.libelle}</dt><dd>{entier(s.nombre)}</dd>
+        </div>)}
+      </dl>
+    </>}
+  </div></div>;
+}
 
 function AbsorptionCloture({ lignes }) {
   const etiquettes = {
@@ -51,9 +119,9 @@ function TableauAxe({ axe, total, statuts, filtres, surFiltre }) {
   const lien = (l) => "/activites/?" + new URLSearchParams({ ...Object.fromEntries(Object.entries(filtres).filter(([, v]) => v)), [axe.cle]: l.valeur });
   return (
     <>
-      <h3 className="h6">Technico-financier et forecast</h3>
-      <div className="table-responsive mb-4">
-        <table className="table table-sm table-hover align-middle tdb-chiffres">
+      <h3 className="h6">Suivi technique, budget et prévisions</h3>
+      <div className="table-defilement mb-4" role="region" aria-label="Tableau technico-financier" tabIndex={0}>
+        <table className="table table-entetes-fixes table-sm table-hover align-middle tdb-chiffres mb-0">
           <thead className="table-light"><tr>
             <th>{axe.titre}</th><th className="text-end">Budget</th><th className="text-end">Réalisation</th><th className="text-end">% Absorption</th>
             <th className="text-end">Restant</th><th className="text-end">Activités</th><th className="text-end">Clôturées</th><th className="text-end">% Clôture</th>
@@ -93,8 +161,8 @@ function TableauAxe({ axe, total, statuts, filtres, surFiltre }) {
         </table>
       </div>
       <h3 className="h6">Statut des activités</h3>
-      <div className="table-responsive">
-        <table className="table table-sm align-middle mb-0">
+      <div className="table-defilement table-defilement-page" role="region" aria-label="Statuts des activités" tabIndex={0}>
+        <table className="table table-entetes-fixes table-sm align-middle mb-0">
           <thead className="table-light"><tr>
             <th>{axe.titre}</th>
             {statuts.map((s) => <th key={s.code} className="text-end"><span className={"badge text-bg-" + (COULEURS_STATUT[s.code] || "secondary")}>{s.libelle}</span></th>)}
@@ -116,16 +184,21 @@ function TableauAxe({ axe, total, statuts, filtres, surFiltre }) {
   );
 }
 
-export default function TableauDeBord({ export: urlExport, geo: urlGeo }) {
+export default function TableauDeBord({ export: urlExport, geo: urlGeo, validation: urlValidation }) {
   const [filtres, setFiltres] = useState(() => filtresDepuisUrl(CLES));
   const [donnees, setDonnees] = useState(null);
   const [erreur, setErreur] = useState("");
+  const [actualisation, setActualisation] = useState(false);
   const [onglet, setOnglet] = useState("module");
 
   useEffect(() => {
     let actif = true;
     filtresVersUrl(filtres);
-    lire("/api/tableau-de-bord/", filtres).then((d) => actif && (setDonnees(d), setErreur(""))).catch((e) => actif && setErreur(e.message));
+    setActualisation(true);
+    lire("/api/tableau-de-bord/", filtres)
+      .then((d) => { if (actif) { setDonnees(d); setErreur(""); } })
+      .catch((e) => { if (actif) setErreur(e.message); })
+      .finally(() => { if (actif) setActualisation(false); });
     return () => { actif = false; };
   }, [filtres]);
 
@@ -133,7 +206,7 @@ export default function TableauDeBord({ export: urlExport, geo: urlGeo }) {
   // Filtres dépendants (ch. 6) : changer de région efface le district, changer de groupe efface l'élément de coût.
   const changer = (cle, valeur) => setFiltres((f) => ({ ...f, [cle]: valeur,
     ...(cle === "region" ? { district: "" } : {}), ...(cle === "groupe" ? { element: "" } : {}) }));
-  const filtresActifs = Object.values(filtres).some(Boolean);
+  const nbFiltres = Object.values(filtres).filter(Boolean).length;
   const requete = useMemo(() => new URLSearchParams(Object.entries(filtres).filter(([, v]) => v)).toString(), [filtres]);
 
   if (erreur) return <Erreur message={erreur} />;
@@ -142,79 +215,106 @@ export default function TableauDeBord({ export: urlExport, geo: urlGeo }) {
   const modules = donnees.axes.find((a) => a.cle === "module")?.lignes || [];
   const axe = donnees.axes.find((a) => a.cle === onglet) || donnees.axes[0];
 
+  const filtre = (c) => (
+    <div key={c}>
+      <div className="small text-muted mb-1">{LIBELLES_PRINCIPAUX[c] || COURT[c]}</div>
+      <MultiSelecteur nom={c} valeur={filtres[c]} options={donnees.choix[c]} tous={TOUS[c]} court={COURT[c]} onChange={changer} />
+    </div>
+  );
+  const autresFiltres = CLES.filter((c) => !FILTRES_PRINCIPAUX.includes(c) && (c !== "district" || donnees.choix.district.length));
+  const cible = donnees.objectif_absorption;
+
   return (
     <div>
-      <div className="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+      <header className="dashboard-header mb-3">
         <div>
-          <h1 className="h3 mb-0">Tableau de bord technico-financier — SRPS CS7</h1>
-          <p className="text-muted small mb-0">Remplace les feuilles Dashboard, Statut et Forecast Cloture. Montants en USD.</p>
+          <h1>Tableau de bord</h1>
+          <p className="text-muted small mb-0">Programme GC7 · Plan de suivi SRPS</p>
         </div>
-        <div className="d-flex gap-2 no-print">
-          <a className="btn btn-sm btn-outline-success" href={urlExport + (requete ? "?" + requete : "")} title="Télécharger ce qui est affiché (mêmes filtres) au format Excel">⬇ Excel</a>
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => window.print()}>Imprimer / PDF</button>
+        <div className="d-flex flex-wrap gap-2 no-print">
+          <button type="button" className="btn btn-sm btn-outline-secondary" disabled={actualisation} onClick={() => window.print()}>Imprimer / PDF</button>
+          <a className="btn btn-sm btn-primary" href={urlExport + (requete ? "?" + requete : "")}>Exporter Excel</a>
         </div>
+      </header>
+
+      <div className="no-print mb-3">
+        <div className="d-flex align-items-center flex-wrap gap-3 mb-2">
+          <h2 className="h6 mb-0">Filtres {nbFiltres > 0 && <span className="badge text-bg-light border">{nbFiltres}</span>}</h2>
+          {nbFiltres > 0 && <button type="button" className="btn btn-sm btn-link p-0" onClick={() => setFiltres(Object.fromEntries(CLES.map((c) => [c, ""])))}>Effacer les filtres</button>}
+          <span className="small text-muted ms-auto" role="status">
+            {actualisation ? "Actualisation…" : entier(t.nombre_activites) + (t.nombre_activites === 1 ? " activité" : " activités")}
+          </span>
+        </div>
+        <div className="dashboard-filters">
+          {FILTRES_PRINCIPAUX.map(filtre)}
+        </div>
+        <details className="mt-2" open={autresFiltres.some((c) => filtres[c]) || undefined}>
+          <summary className="small text-muted">Autres filtres</summary>
+          <div className="dashboard-filters mt-2">{autresFiltres.map(filtre)}</div>
+        </details>
       </div>
 
-      {donnees.en_attente > 0 && (
-        <div className="alert alert-warning py-2">
-          Chiffres à jour, dont <strong>{donnees.en_attente} saisie{donnees.en_attente > 1 ? "s" : ""} en attente de validation</strong> par les Responsables UCP.
+      {t.nombre_activites === 0 ? (
+        <p className="alert alert-info">{nbFiltres ? "Aucune activité ne correspond aux filtres choisis." : "Aucune activité disponible."}</p>
+      ) : <>
+      <div className="dashboard-notice mb-3 small">
+        <span><strong>Chiffres validés uniquement.</strong> {donnees.en_attente > 0 && <span className="text-muted">{donnees.en_attente} {donnees.en_attente === 1 ? "saisie en attente de validation" : "saisies en attente de validation"}.</span>}</span>
+        {urlValidation && donnees.en_attente > 0 && <a className="fw-semibold no-print" href={urlValidation}>Voir les saisies</a>}
+      </div>
+
+      <div className="row g-3 mb-3">
+        <div className="col-12 col-sm-6 col-xl-3"><div className="card h-100"><div className="card-body">
+          <div className="small text-muted">Budget pluriannuel</div>
+          <div className="dashboard-value my-1">{montant(t.budget_pluriannuel)} <span className="dashboard-currency text-muted">USD</span></div>
+          <div className="small text-muted">{entier(t.nombre_activites)} activité{t.nombre_activites > 1 ? "s" : ""} · reste {montant(t.budget_restant)} USD</div>
+        </div></div></div>
+        <div className="col-12 col-sm-6 col-xl-3"><CarteTaux titre="Taux d’absorption" taux={t.taux_absorption} cible={cible}
+          couleur={couleurAbsorption(t.taux_absorption)} sous={cible == null ? "Réalisation cumulée / budget pluriannuel" : "Objectif " + pourcent(cible, 0) + (t.taux_absorption != null && t.taux_absorption < cible ? " · écart " + ((cible - t.taux_absorption) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " pts" : "")} /></div>
+        <div className="col-12 col-sm-6 col-xl-3"><CarteTaux titre="Taux de clôture" taux={t.taux_cloture}
+          sous={t.terminees + " terminées + " + t.abandonnees + " abandonnées sur " + t.nombre_activites} /></div>
+        <div className="col-12 col-sm-6 col-xl-3"><CarteTaux titre="Réalisation physique pondérée" taux={t.taux_pondere}
+          sous={t.nb_physique + " activités avec résultat saisi sur " + t.nombre_activites} /></div>
+      </div>
+
+      {t.gc7_periode != null && (
+        <div className="alert alert-info py-2 small">
+          Filtre période {t.periodes} : <strong>{montant(t.gc7_periode)} USD</strong> dépensés (comptabilité GC7) sur ces périodes
+          par les {t.nombre_activites} activités affichées. Les autres chiffres restent cumulés depuis le début du programme.
         </div>
       )}
 
-      <div className="row g-2 mb-3 no-print">
-        {CLES.filter((c) => c !== "district" || donnees.choix.district.length).map((c) => (
-          <div className="col-6 col-md-4 col-xl" key={c}>
-            <MultiSelecteur nom={c} valeur={filtres[c]} options={donnees.choix[c]} tous={TOUS[c]} court={COURT[c]} onChange={changer} />
-          </div>
-        ))}
-        {filtresActifs && <div className="col-12"><a href="#" className="small" onClick={(e) => { e.preventDefault(); setFiltres(Object.fromEntries(CLES.map((c) => [c, ""]))); }}>Réinitialiser les filtres</a></div>}
+      <AbsorptionParModule modules={modules} cible={cible} />
+
+      <div className="row g-3 mb-3">
+        <div className="col-lg-6"><StatutsActivites statuts={donnees.statuts} total={t} /></div>
+        <div className="col-lg-6"><div className="card h-100"><div className="card-body">
+          <h2 className="dashboard-title">Budget GC7</h2>
+          <dl className="dashboard-stat-list">
+            <div><dt>Réalisation cumulée (Plan-Suivi)</dt><dd>{montant(t.realisation_cumulee)} USD</dd></div>
+            <div><dt><a href="/budget/tableau-de-bord/">Cumul comptable GC7</a></dt><dd>{t.cumul_gc7 == null ? "—" : montant(t.cumul_gc7) + " USD"}</dd></div>
+            <div><dt>Écart avec le GC7</dt><dd>{t.ecart_gc7 == null ? "—" : montant(t.ecart_gc7) + " USD"}</dd></div>
+            <div><dt>Absorption prévisionnelle</dt><dd>{pourcent(t.absorption_previsionnelle, 1)}</dd></div>
+          </dl>
+        </div></div></div>
       </div>
 
-      <h2 className="h6 text-uppercase text-muted mb-2">Synthèse</h2>
-      <div className="row g-3 mb-2">
-        <div className="col-md-4"><Jauge titre="% Absorption budgétaire" valeur={t.taux_absorption} couleur={couleurAbsorption(t.taux_absorption)}
-          sous={`${montant(t.realisation_cumulee)} sur ${montant(t.budget_pluriannuel)} USD`} aide="Réalisation cumulée / budget pluriannuel" /></div>
-        <div className="col-md-4"><Jauge titre="% Clôture (Excel)" valeur={t.taux_cloture}
-          sous={`${t.cloturees} activités clôturées sur ${t.nombre_activites}`} aide="(Terminées + Abandonnées) / Activités — « % réalisation physique » d'Excel" /></div>
-        <div className="col-md-4"><Jauge titre="Réalisation physique pondérée" valeur={t.taux_pondere}
-          sous={`${t.nb_physique} activités avec résultat saisi sur ${t.nombre_activites}`} aide="Σ (résultat / cible) × budget de l'activité / budget, sur les activités dont le résultat est renseigné (cahier des charges, ch. 3)" /></div>
-      </div>
-      <div className="row g-3 mb-2">
-        <div className="col-6 col-lg-4"><CarteChiffre titre="Budget pluriannuel" valeur={montant(t.budget_pluriannuel)} /></div>
-        <div className="col-6 col-lg-4"><CarteChiffre titre="Réalisation cumulée" valeur={montant(t.realisation_cumulee)}
-          sous={t.cumul_gc7 != null ? <>GC7 (comptabilité) : <a href="/budget/tableau-de-bord/">{montant(t.cumul_gc7)}</a></> : null} /></div>
-        <div className="col-6 col-lg-4"><CarteChiffre titre="Budget restant" valeur={montant(t.budget_restant)} /></div>
-        {t.gc7_periode != null && (
-          <div className="col-12"><div className="alert alert-info py-2 mb-0 small">
-            Filtre période {t.periodes} : <strong>{montant(t.gc7_periode)} USD</strong> dépensés (comptabilité GC7) sur ces périodes
-            par les {t.nombre_activites} activités affichées. Les autres chiffres restent cumulés depuis le début du programme.
-          </div></div>
-        )}
-      </div>
-      <div className="row g-3 mb-2">
+      <div className="row g-3 mb-3">
         <div className="col-6 col-lg"><CarteChiffre titre="Activités" valeur={t.nombre_activites} /></div>
         <div className="col-6 col-lg"><CarteChiffre titre="Terminées" valeur={t.terminees} couleur="success" /></div>
         <div className="col-6 col-lg"><CarteChiffre titre="Abandonnées" valeur={t.abandonnees} /></div>
         <div className="col-6 col-lg"><CarteChiffre titre="Restantes" valeur={t.restantes} /></div>
         <div className="col-6 col-lg"><CarteChiffre titre="Performance SRPS CS7" valeur={pourcent(t.performance)} aide="% Clôture × % Absorption, formule d'Excel" /></div>
       </div>
-      <div className="row g-3 mb-4">
-        <div className="col-6 col-lg-4"><CarteChiffre titre="Réalisation prévisionnelle (clôture)" valeur={montant(t.realisation_previsionnelle)} /></div>
-        <div className="col-6 col-lg-4"><CarteChiffre titre="% Absorption prévisionnelle" valeur={pourcent(t.absorption_previsionnelle)} /></div>
-        <div className="col-6 col-lg-4"><CarteChiffre titre="Reliquat (réaffectable)" valeur={montant(t.reliquat)} /></div>
+      <div className="row g-3 mb-3">
+        <div className="col-md-6"><CarteChiffre titre="Réalisation prévisionnelle (clôture)" valeur={montant(t.realisation_previsionnelle)} /></div>
+        <div className="col-md-6"><CarteChiffre titre="Reliquat (réaffectable)" valeur={montant(t.reliquat)} /></div>
       </div>
 
-      <div className="row g-3 mb-2">
-        <div className="col-lg-6"><div className="card h-100"><div className="card-body">
-          <h2 className="h6 mb-1">Activités par statut</h2>
-          <Repartition libelles={donnees.statuts.map((s) => s.libelle)} valeurs={donnees.statuts.map((s) => t.par_statut[s.code] || 0)} unite="activités" label="Répartition des activités par statut" />
-        </div></div></div>
-        <div className="col-lg-6"><div className="card h-100"><div className="card-body">
-          <h2 className="h6 mb-1">Budget pluriannuel par module (USD)</h2>
-          <Repartition libelles={modules.map((m) => m.libelle)} valeurs={modules.map((m) => m.ind.budget_pluriannuel)} unite="USD" label="Répartition du budget par module" />
-        </div></div></div>
-      </div>
-      <p className="small text-muted mb-3">Règle d'affichage : 5 éléments ou moins en graphique circulaire, plus de 5 en histogramme.</p>
+      <div className="card mb-3"><div className="card-body">
+        <h2 className="dashboard-title">Budget pluriannuel par module (USD)</h2>
+        <Repartition libelles={modules.map((m) => m.libelle)} valeurs={modules.map((m) => m.ind.budget_pluriannuel)} unite="USD" label="Répartition du budget par module" />
+      </div></div>
+
 
       <div className="card mb-4"><div className="card-body">
         <h2 className="h6 mb-1">Carte des activités — taux de réalisation physique pondéré</h2>
@@ -241,8 +341,9 @@ export default function TableauDeBord({ export: urlExport, geo: urlGeo }) {
       </div>
       <p className="small text-muted">
         « % Clôture » et « Performance SRPS CS7 » reprennent les formules du fichier Excel : les activités abandonnées y comptent comme clôturées.
-        Couleurs : rouge &lt; 30 %, jaune 30–60 %, bleu 60–95 %, vert &gt; 95 % ; absorption &gt; 100 % en rouge. Écran en React (données : /api/tableau-de-bord/).
+        Couleurs : rouge &lt; 30 %, jaune 30–60 %, bleu 60–95 %, vert &gt; 95 % ; absorption &gt; 100 % en rouge.
       </p>
+      </>}
     </div>
   );
 }

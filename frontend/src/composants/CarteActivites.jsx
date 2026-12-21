@@ -93,7 +93,8 @@ export default function CarteActivites({ urlGeo, carte, couleurFiltre, onRegion,
         </div>
       </div>
       <div className="col-md-6">
-        <table className="table table-sm small mb-2">
+        <div className="table-defilement mb-2" role="region" aria-label="Classement des zones d’intervention" tabIndex={0}>
+        <table className="table table-entetes-fixes table-sm small mb-0">
           <thead><tr><th>{vueDistricts ? "District" : "Région"}</th><th className="text-end">Activités</th><th className="text-end">Taux pondéré</th><th className="text-end">Budget (USD)</th></tr></thead>
           <tbody>
             {classement.map(([pc, z]) => (
@@ -107,6 +108,7 @@ export default function CarteActivites({ urlGeo, carte, couleurFiltre, onRegion,
             {classement.length === 0 && <tr><td colSpan={4} className="text-muted">Aucune activité localisée {vueDistricts ? "dans un district de cette région" : "pour l'instant"}.</td></tr>}
           </tbody>
         </table>
+        </div>
         <p className="small mb-1">
           {vueDistricts
             ? <>Activités localisées sur toute la région : {carte.niveau_region}</>

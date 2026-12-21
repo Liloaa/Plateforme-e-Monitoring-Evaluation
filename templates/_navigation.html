@@ -1,0 +1,123 @@
+{% load static %}
+<nav class="navbar app-sidebar" aria-label="Navigation principale">
+  <a class="app-brand" href="{% url 'accueil' %}">
+    <span class="app-brand-logo"><img src="{% static 'images/ucp-sante.jpg' %}" width="82" height="82" alt="UCP Santé"></span>
+    <span class="app-brand-name">e-M&amp;E</span>
+    <span class="app-brand-caption">Suivi-évaluation des projets</span>
+  </a>
+
+  {% if user.is_authenticated and acces_complet %}
+  <button class="navbar-toggler app-menu-button" type="button" data-bs-toggle="collapse" data-bs-target="#app-menu"
+          aria-controls="app-menu" aria-expanded="false">
+    <span class="navbar-toggler-icon" aria-hidden="true"></span> Menu
+  </button>
+  <div class="collapse app-sidebar-panel" id="app-menu">
+    {% with n=request.resolver_match.url_name %}
+    <div class="app-menu-group navbar-nav">
+      <h2>Suivi</h2>
+      <a class="nav-link{% if 'tableau_de_bord' in n %} active{% endif %}" {% if 'tableau_de_bord' in n %}aria-current="page"{% endif %}
+         href="{% url 'tableau_de_bord' %}">Tableau de bord</a>
+      <a class="nav-link{% if n == 'mes_activites' or destination_retour == 'mes_activites' %} active{% endif %}" {% if n == 'mes_activites' or destination_retour == 'mes_activites' %}aria-current="page"{% endif %}
+         href="{% url 'mes_activites' %}">Mes activités</a>
+      <a class="nav-link{% if n == 'tableau_taches' %} active{% endif %}" {% if n == 'tableau_taches' %}aria-current="page"{% endif %}
+         href="{% url 'tableau_taches' %}">Tâches</a>
+      <a class="nav-link{% if 'budget' in n and n != 'budget_import' %} active{% endif %}" {% if 'budget' in n and n != 'budget_import' %}aria-current="page"{% endif %}
+         href="{% url 'budget_tableau' %}">Budget GC7</a>
+      <a class="nav-link{% if 'recommandation' in n or 'sous_action' in n %} active{% endif %}" {% if 'recommandation' in n or 'sous_action' in n %}aria-current="page"{% endif %}
+         href="{% url 'recommandations' %}">Recommandations {% if nb_a_cloturer %}<span class="badge rounded-pill app-menu-count" title="Clôtures proposées à décider">{{ nb_a_cloturer }}</span>{% endif %}</a>
+      <a class="nav-link{% if n == 'rma' %} active{% endif %}" {% if n == 'rma' %}aria-current="page"{% endif %}
+         href="{% url 'rma' %}">RMA</a>
+    </div>
+    {% if peut_voir_a_valider or user.is_superuser or user.est_admin_eme %}
+    <div class="app-menu-group navbar-nav">
+      <h2>Gestion</h2>
+      {% if peut_voir_a_valider %}
+      <a class="nav-link{% if n == 'a_valider' or destination_retour == 'a_valider' %} active{% endif %}" {% if n == 'a_valider' or destination_retour == 'a_valider' %}aria-current="page"{% endif %}
+         href="{% url 'a_valider' %}">À valider {% if nb_a_valider %}<span class="badge rounded-pill app-menu-count">{{ nb_a_valider }}</span>{% endif %}</a>
+      {% endif %}
+      {% if user.is_superuser or user.est_admin_eme %}
+      <details class="app-menu-details"{% if n == 'gestion_activites' or destination_retour == 'gestion_activites' or n == 'nouvelle_activite' or n == 'modifier_activite' or n == 'budget_import' or n == 'rma_importer' or n == 'taches' or n == 'tache' or n == 'alertes' or 'parametrage' in n or 'comptes' in n or n == 'journal_securite' or n == 'journal_modifications' or n == 'public' %} open{% endif %}>
+        <summary class="nav-link">Administration {% if nb_demandes %}<span class="badge rounded-pill app-menu-count">{{ nb_demandes }}</span>{% endif %}</summary>
+        <ul class="list-unstyled app-menu-subnav">
+          <li><a class="nav-link{% if 'comptes' in n %} active{% endif %}" {% if 'comptes' in n %}aria-current="page"{% endif %}
+                 href="{% url 'comptes' %}">Comptes</a></li>
+          <li><a class="nav-link{% if n == 'journal_modifications' %} active{% endif %}" {% if n == 'journal_modifications' %}aria-current="page"{% endif %}
+                 href="{% url 'journal_modifications' %}">Journal des modifications</a></li>
+          <li><a class="nav-link{% if n == 'journal_securite' %} active{% endif %}" {% if n == 'journal_securite' %}aria-current="page"{% endif %}
+                 href="{% url 'journal_securite' %}">Journal de sécurité</a></li>
+          <li><a class="nav-link{% if n == 'public' %} active{% endif %}" {% if n == 'public' %}aria-current="page"{% endif %}
+                 href="{% url 'public' %}">Tableau de bord public (aperçu)</a></li>
+          <li><a class="nav-link{% if n == 'gestion_activites' or destination_retour == 'gestion_activites' or n == 'nouvelle_activite' or n == 'modifier_activite' %} active{% endif %}" {% if n == 'gestion_activites' or destination_retour == 'gestion_activites' or n == 'nouvelle_activite' or n == 'modifier_activite' %}aria-current="page"{% endif %}
+                 href="{% url 'gestion_activites' %}">Gestion des activités</a></li>
+          <li><a class="nav-link{% if 'parametrage' in n %} active{% endif %}" {% if 'parametrage' in n %}aria-current="page"{% endif %}
+                 href="{% url 'parametrage' %}">Paramétrage</a></li>
+          <li><a class="nav-link{% if n == 'budget_import' %} active{% endif %}" {% if n == 'budget_import' %}aria-current="page"{% endif %}
+                 href="{% url 'budget_import' %}">Importer un fichier GC7</a></li>
+          <li><a class="nav-link{% if n == 'rma_importer' %} active{% endif %}" {% if n == 'rma_importer' %}aria-current="page"{% endif %}
+                 href="{% url 'rma_importer' %}">Importer les RMA</a></li>
+          <li><a class="nav-link{% if n == 'alertes' %} active{% endif %}" {% if n == 'alertes' %}aria-current="page"{% endif %}
+                 href="{% url 'alertes' %}">Alertes du lundi</a></li>
+          <li><a class="nav-link{% if n == 'taches' or n == 'tache' %} active{% endif %}" {% if n == 'taches' or n == 'tache' %}aria-current="page"{% endif %}
+                 href="{% url 'taches' %}">Tâches de fond</a></li>
+          <li><a class="nav-link" href="{% url 'admin:index' %}">Interface technique Django</a></li>
+        </ul>
+      </details>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% endwith %}
+    <div class="app-account">
+      <a href="{% url 'mon_compte' %}" title="Mon compte">{{ user.get_full_name|default:user.username }}</a>
+      <div class="small text-muted">
+        {% if user.is_superuser or user.est_admin_eme %}<span>Administrateur</span>{% endif %}
+        {% if user.est_agmo %}<span>AgMo {{ user.entite }}</span>{% endif %}
+        {% if user.est_responsable_ucp %}<span>Responsable UCP {{ user.responsable }}</span>{% endif %}
+      </div>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Déconnexion</button></form>
+    </div>
+  </div>
+  {% elif user.is_authenticated %}
+  <form method="post" action="{% url 'logout' %}" class="app-session-exit">{% csrf_token %}
+    <button type="submit" class="btn btn-sm btn-outline-secondary">Déconnexion</button>
+  </form>
+  {% endif %}
+</nav>
+{% if user.is_authenticated and acces_complet %}
+<script>
+  (() => {
+    const sidebar = document.getElementById("app-menu").closest(".app-sidebar");
+    const administration = sidebar.querySelector(".app-menu-details");
+    const desktop = window.matchMedia("(min-width: 992px)");
+    const key = "eme.navigation.{{ user.pk|escapejs }}";
+    let state;
+
+    try {
+      state = JSON.parse(sessionStorage.getItem(key)) || {};
+    } catch {
+      return;
+    }
+
+    if (administration && typeof state.adminOpen === "boolean") {
+      administration.open = state.adminOpen;
+    }
+    if (desktop.matches && Number.isFinite(state.scrollTop)) {
+      sidebar.scrollTop = state.scrollTop;
+    }
+
+    function saveNavigation() {
+      if (desktop.matches) state.scrollTop = sidebar.scrollTop;
+      if (administration) state.adminOpen = administration.open;
+      try {
+        sessionStorage.setItem(key, JSON.stringify(state));
+      } catch {
+        // Le menu reste utilisable si le navigateur bloque le stockage.
+      }
+    }
+
+    sidebar.addEventListener("scroll", saveNavigation, { passive: true });
+    administration?.addEventListener("toggle", saveNavigation);
+    window.addEventListener("pagehide", saveNavigation);
+  })();
+</script>
+{% endif %}
+

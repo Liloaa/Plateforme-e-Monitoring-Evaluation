@@ -6,7 +6,7 @@
 <p class="text-muted small mb-3">Valeurs utilisées par les règles de gestion, pour chaque programme.</p>
 {% if programmes|length > 1 %}
 <form class="mb-3" method="get" style="max-width: 20rem">
-  <select class="form-select" name="programme" onchange="this.form.submit()">
+  <select class="form-select" aria-label="Programme" name="programme" onchange="this.form.submit()">
     {% for p in programmes %}<option value="{{ p.pk }}" {% if p == programme %}selected{% endif %}>{{ p }}</option>{% endfor %}
   </select>
 </form>
@@ -22,7 +22,7 @@
       {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
     {% endif %}
   {% endfor %}
-  <div class="text-end"><button class="btn btn-primary">Enregistrer</button></div>
+  <div class="d-flex flex-wrap gap-2 justify-content-end"><a class="btn btn-outline-secondary" href="{% url 'parametrage' %}">Annuler</a><button class="btn btn-primary">Enregistrer</button></div>
 </form>
 </div></div>
 {% endblock %}

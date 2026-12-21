@@ -145,7 +145,9 @@ def _texte(v):
 
 
 def _creer_saisie(user, activite, champ, ancienne, nouvelle, tache=None):
-    """Trace une modification. Pour un AgMo, la saisie est « Soumise » ; s'il modifie
+    """Trace une modification. RG8 : la saisie d'un AgMo est une PROPOSITION « Soumise » ;
+    la valeur officielle (celle des tableaux de bord, des taux et des alertes) ne change
+    qu'à la validation. S'il modifie
     à nouveau le même champ avant la décision (ou après un renvoi), la même saisie est
     mise à jour (diagramme d'états : Soumise -> Soumise, Renvoyée -> Soumise) et garde
     la valeur officielle d'origine comme ancienne valeur."""
@@ -166,6 +168,11 @@ def _creer_saisie(user, activite, champ, ancienne, nouvelle, tache=None):
             nouvelle_valeur=_texte(nouvelle), auteur=user, etat=EtatSaisie.VALIDEE,
             valideur=user, date_decision=timezone.now(),
         )
+    if _texte(nouvelle) == _texte(ancienne):
+        # RG8 : l'AgMo remet la valeur officielle : sa proposition en attente est retirée.
+        if en_cours and en_cours.etat == EtatSaisie.SOUMISE:
+            en_cours.delete()
+        return None
     if en_cours:
         if en_cours.etat == EtatSaisie.RENVOYEE:
             en_cours.ancienne_valeur = _texte(ancienne)
@@ -201,6 +208,15 @@ def simuler_statut(activite, dates_realisation):
 CHAMPS_TACHE = ("date_prevue", "date_realisation", "observation")
 
 
+def propositions(activite):
+    """RG8 : valeurs proposées par un AgMo et pas encore validées, {(tache_id ou None, champ): valeur}.
+    La fiche les montre à la place des valeurs officielles pour que l'AgMo voie ce qu'il a soumis."""
+    out = {}
+    for s in activite.saisies.filter(etat=EtatSaisie.SOUMISE).order_by("date_soumission"):
+        out[(s.tache_id, s.champ)] = _convertir(s.champ, s.nouvelle_valeur)
+    return out
+
+
 @transaction.atomic
 def enregistrer_taches(user, activite, changements, aujourd_hui=None):
     """changements : liste de (tache, {champ: nouvelle valeur}).
@@ -221,13 +237,22 @@ def enregistrer_taches(user, activite, changements, aujourd_hui=None):
             erreurs[tache.etape.code] = e.messages
     if erreurs:
         raise ValidationError(erreurs)
+    directe = peut_valider(user, activite)
     for tache, valeurs in changements:
         for champ, nouvelle in valeurs.items():
             _creer_saisie(user, activite, champ, getattr(tache, champ), nouvelle, tache=tache)
-            setattr(tache, champ, nouvelle)
-        tache.save()
+            if directe:
+                setattr(tache, champ, nouvelle)
+        if directe:
+            tache.save()
+    if not directe:
+        # RG8 : rien ne change avant la validation ; on indique le statut qu'aurait l'activité.
+        futur = simuler_statut(activite, {t.id: v["date_realisation"] for t, v in changements if "date_realisation" in v})
+        return {"ancien_statut": activite.statut, "nouveau_statut": activite.statut, "statut_propose": futur,
+                "recul": statut_recule(activite.statut, futur), "en_attente": True}
     ancien, nouveau = recalculer(activite, aujourd_hui)
-    return {"ancien_statut": ancien, "nouveau_statut": nouveau, "recul": statut_recule(ancien, nouveau)}
+    return {"ancien_statut": ancien, "nouveau_statut": nouveau, "recul": statut_recule(ancien, nouveau),
+            "en_attente": False}
 
 
 def enregistrer_realisation(user, tache, nouvelle_date, observation="", aujourd_hui=None):
@@ -288,9 +313,10 @@ def enregistrer_indicateur(user, activite, donnees, motif_cible=""):
         nouvelle = donnees.get(champ)
         if champ != "resultat_realise":
             nouvelle = (nouvelle or "").strip()
-        if nouvelle != getattr(activite, champ):
+        if nouvelle != getattr(activite, champ) or (not directe and (None, champ) in propositions(activite)):
             _creer_saisie(user, activite, champ, getattr(activite, champ), nouvelle)
-            setattr(activite, champ, nouvelle)
+            if directe:
+                setattr(activite, champ, nouvelle)
 
     if cible_change:
         saisie = _creer_saisie(user, activite, "cible", activite.cible, nouvelle_cible)
@@ -337,12 +363,17 @@ def enregistrer_financier(user, activite, donnees, aujourd_hui=None):
         _creer_saisie(user, activite, "realisation_cumulee", activite.realisation_cumulee, nouvelle_real)
         activite.realisation_cumulee = nouvelle_real
         changes.append("realisation_cumulee")
-    if nouveau_forecast != activite.forecast_reste:
+    en_attente = (None, "forecast_reste") in propositions(activite)
+    if nouveau_forecast != activite.forecast_reste or (en_attente and not directe):
         _creer_saisie(user, activite, "forecast_reste", activite.forecast_reste, nouveau_forecast)
-        activite.forecast_reste = nouveau_forecast
-        changes.append("forecast_reste")
-    if changes:
-        activite.save(update_fields=changes)
+        if directe:
+            activite.forecast_reste = nouveau_forecast
+            changes.append("forecast_reste")
+        else:
+            changes.append("forecast_propose")
+    reels = [c for c in changes if c != "forecast_propose"]
+    if reels:
+        activite.save(update_fields=reels)
     return changes
 
 
@@ -492,12 +523,22 @@ def valider(user, saisie):
     saisie = Saisie.objects.select_for_update().get(pk=saisie.pk)
     _verifier_decision(user, saisie)
     activite = saisie.activite
+    valeur = _convertir(saisie.champ, saisie.nouvelle_valeur)
     if saisie.champ == "cible":
         # La nouvelle cible n'est appliquée qu'à la validation (UC10 A2).
         if activite.cible_initiale is None:
             activite.cible_initiale = activite.cible
-        activite.cible = _convertir("cible", saisie.nouvelle_valeur)
+        activite.cible = valeur
         activite.save(update_fields=["cible", "cible_initiale"])
+    elif saisie.tache_id:
+        # RG8 : la proposition de l'AgMo devient la valeur officielle, puis statut et délai sont recalculés.
+        tache = saisie.tache
+        setattr(tache, saisie.champ, valeur)
+        tache.save(update_fields=[saisie.champ])
+        recalculer(activite)
+    else:
+        setattr(activite, saisie.champ, valeur)
+        activite.save(update_fields=[saisie.champ])
     saisie.etat = EtatSaisie.VALIDEE
     saisie.valideur = user
     saisie.date_decision = timezone.now()
@@ -507,7 +548,8 @@ def valider(user, saisie):
 
 @transaction.atomic
 def renvoyer(user, saisie, commentaire, aujourd_hui=None):
-    """Renvoie la saisie à l'AgMo et rétablit la valeur officielle précédente."""
+    """Renvoie la saisie à l'AgMo. La valeur officielle n'a pas changé (RG8) ; pour une saisie
+    ancienne, appliquée avant cette règle, la valeur précédente est rétablie."""
     if not (commentaire or "").strip():
         raise ValidationError("Le commentaire est obligatoire pour renvoyer une saisie.")
     saisie = Saisie.objects.select_for_update().get(pk=saisie.pk)

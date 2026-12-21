@@ -62,7 +62,11 @@ class Lecteur:
             self.classeur = openpyxl.load_workbook(chemin, data_only=True, read_only=True)
         except Exception as e:
             raise FormatInvalide(f"Impossible d'ouvrir « {p.name} » : {e}")
-        self.verifier_format()
+        try:
+            self.verifier_format()
+        except FormatInvalide:
+            self.classeur.close()
+            raise
 
     def verifier_format(self):
         manquantes = [f for f in self.feuilles_attendues if f not in self.classeur.sheetnames]
@@ -87,6 +91,13 @@ class LecteurListesTaches(Lecteur):
     feuilles_attendues = ("Listes_Taches",)
     MOTIF_TYPE = re.compile(r"^([A-Z])\s*:\s*(.+)$")
     MOTIF_ETAPE = re.compile(r"^([A-Z])(\d+)\s*:\s*(.+)$")
+
+    def verifier_format(self):
+        feuilles = self.classeur.sheetnames
+        if "Listes_Taches" not in feuilles and "Listes_Taches_Rectifiees" in feuilles:
+            raise FormatInvalide("Cette édition contient « Listes_Taches_Rectifiees », avec une liste commune de statuts. "
+                                 "Utilisez le Plan-Suivi avec « Listes_Taches », qui associe un statut à chaque étape par type.")
+        super().verifier_format()
 
     def lire(self):
         ws = self.classeur["Listes_Taches"]
@@ -313,10 +324,14 @@ class LecteurGC7:
                 sh = wb.sheet_by_name(self.FEUILLE)
                 self.lignes = [sh.row_values(r) for r in range(sh.nrows)]
             elif p.suffix.lower() in (".xlsx", ".xlsm"):
-                wb = openpyxl.load_workbook(str(p), data_only=True, read_only=True)
-                if self.FEUILLE not in wb.sheetnames:
-                    raise FormatInvalide(f"Feuille « {self.FEUILLE} » absente (feuilles : {', '.join(wb.sheetnames)}).")
-                self.lignes = [list(r) for r in wb[self.FEUILLE].iter_rows(values_only=True)]
+                with p.open("rb") as fichier:
+                    wb = openpyxl.load_workbook(fichier, data_only=True, read_only=True)
+                    try:
+                        if self.FEUILLE not in wb.sheetnames:
+                            raise FormatInvalide(f"Feuille « {self.FEUILLE} » absente (feuilles : {', '.join(wb.sheetnames)}).")
+                        self.lignes = [list(r) for r in wb[self.FEUILLE].iter_rows(values_only=True)]
+                    finally:
+                        wb.close()
             else:
                 raise FormatInvalide(f"« {p.name} » : format non pris en charge (attendu .xls ou .xlsx).")
         except FormatInvalide:
@@ -462,17 +477,10 @@ class LecteurRMA:
 
     def __init__(self, chemin):
         from pathlib import Path
-        p = Path(chemin)
-        self.nom = p.name
-        if not p.exists():
+        self.chemin = Path(chemin)
+        self.nom = self.chemin.name
+        if not self.chemin.exists():
             raise FormatInvalide(f"Fichier introuvable : {chemin}.")
-        try:
-            self.classeur = openpyxl.load_workbook(chemin, data_only=True, read_only=True)
-        except Exception as e:
-            raise FormatInvalide(f"Impossible d'ouvrir « {p.name} » : {e}")
-        self.feuilles = {niv: f for niv, f in self.FEUILLES.items() if f in self.classeur.sheetnames}
-        if not self.feuilles:
-            raise FormatInvalide(f"Aucune feuille « RMA Comm » ou « RMA CSB » dans « {p.name} ».")
 
     @staticmethod
     def _entier(v):
@@ -486,8 +494,25 @@ class LecteurRMA:
 
     def lignes(self):
         """Génère (niveau, n°ligne, dict) ou lève FormatInvalide si une colonne manque."""
-        for niveau, feuille in self.feuilles.items():
-            ws = self.classeur[feuille]
+        try:
+            with self.chemin.open("rb") as fichier:
+                classeur = openpyxl.load_workbook(fichier, data_only=True, read_only=True)
+                try:
+                    yield from self._lignes(classeur)
+                finally:
+                    classeur.close()
+        except FormatInvalide:
+            raise
+        except Exception as e:
+            raise FormatInvalide(f"Impossible de lire « {self.nom} » : {e}") from e
+
+    def _lignes(self, classeur):
+        feuilles = {niveau: feuille for niveau, feuille in self.FEUILLES.items()
+                    if feuille in classeur.sheetnames}
+        if not feuilles:
+            raise FormatInvalide(f"Aucune feuille « RMA Comm » ou « RMA CSB » dans « {self.nom} ».")
+        for niveau, feuille in feuilles.items():
+            ws = classeur[feuille]
             entete = [cle_nom(c) for c in next(ws.iter_rows(max_row=1, values_only=True))]
             def col(*noms):
                 for nom in noms:

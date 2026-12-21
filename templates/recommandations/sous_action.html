@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titre %}Sous-action — recommandation {{ r.numero }}{% endblock %}
 {% block contenu %}
-<nav class="small mb-2"><a href="{% url 'recommandation' r.pk %}">← Recommandation n°{{ r.numero }}</a></nav>
+<nav class="small mb-2"><a href="{% url 'recommandation' r.pk %}{% querystring %}">← Recommandation n°{{ r.numero }}</a></nav>
 <h1 class="h4 mb-1">{% if sa %}Modifier la sous-action {{ r.numero }}.{{ sa.ordre }}{% else %}Nouvelle sous-action{% endif %}</h1>
 <p class="text-muted small">{{ r.sous_theme }} · Lead {{ r.lead }}</p>
 <div class="row"><div class="col-lg-7">
@@ -14,7 +14,7 @@
   <p class="small text-muted">L'ajout, la modification et la suppression sont notés dans l'historique du suivi de la recommandation.</p>
   <div class="d-flex justify-content-between">
     {% if sa %}<button name="supprimer" value="1" class="btn btn-outline-danger" onclick="return confirm('Supprimer cette sous-action ?')">Supprimer</button>{% else %}<span></span>{% endif %}
-    <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'recommandation' r.pk %}">Annuler</a>
+    <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'recommandation' r.pk %}{% querystring %}">Annuler</a>
       <button class="btn btn-primary">Enregistrer</button></div>
   </div>
 </div></form>

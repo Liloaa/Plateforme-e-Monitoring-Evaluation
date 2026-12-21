@@ -1,6 +1,7 @@
 """Comptes utilisateurs (UC01 à UC03)."""
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
@@ -12,7 +13,7 @@ class Utilisateur(AbstractUser):
     email = models.EmailField(unique=True)
     telephone = models.CharField(max_length=20, blank=True)
     etat = models.CharField(max_length=20, choices=EtatCompte.choices, default=EtatCompte.EN_ATTENTE)
-    # Un utilisateur peut cumuler plusieurs rôles (ex. AgMo de l'entité UCP et Responsable UCP).
+    # Les formulaires attribuent un seul rôle à la fois.
     est_admin_eme = models.BooleanField(default=False)
     est_agmo = models.BooleanField(default=False)
     est_responsable_ucp = models.BooleanField(default=False)
@@ -28,6 +29,11 @@ class Utilisateur(AbstractUser):
     # RG16 : verrouillage 15 minutes après 5 échecs.
     nb_echecs = models.PositiveSmallIntegerField(default=0)
     verrouille_jusqua = models.DateTimeField(null=True, blank=True)
+
+    def clean(self):
+        super().clean()
+        if len(self.roles) > 1 or (self.is_superuser and (self.est_agmo or self.est_responsable_ucp)):
+            raise ValidationError("Un compte ne peut avoir qu’un seul rôle.")
 
     @property
     def double_auth_active(self):

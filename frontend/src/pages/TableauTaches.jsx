@@ -1,7 +1,7 @@
 // Tableau de bord des tâches (cahier des charges, ch. 10) : KPIs, barres empilées par type d'activité,
 // échéances et « Gantt T1–T10 » (grille : une ligne par activité, une colonne par étape, couleur = état).
-// Données : /api/taches/ — mêmes filtres que le tableau de bord des activités, plus le type d'activité.
-import { useEffect, useMemo, useState } from "react";
+// Données : /api/taches/ — mêmes filtres que le tableau de bord des activités.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from "chart.js";
 import { Bar } from "react-chartjs-2";
 import { filtresDepuisUrl, filtresVersUrl, lire } from "../api.js";
@@ -11,11 +11,11 @@ import MultiSelecteur from "../composants/MultiSelecteur.jsx";
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
-const CLES = ["type", "module", "groupe", "element", "agmo", "responsable", "region", "district", "periode", "couleur"];
-const TOUS = { type: "Tous les types d'activité", module: "Tous les modules", groupe: "Tous les groupes de coût",
+const CLES = ["type", "statut", "module", "groupe", "element", "agmo", "responsable", "region", "district", "periode", "couleur"];
+const TOUS = { type: "Tous les types d'activité", statut: "Tous les statuts", module: "Tous les modules", groupe: "Tous les groupes de coût",
   element: "Tous les éléments de coût", agmo: "Toutes les AGMO", responsable: "Tous les responsables",
   region: "Toutes les régions", district: "Tous les districts", periode: "Toutes les périodes", couleur: "Toutes les couleurs" };
-const COURT = { type: "Types", module: "Modules", groupe: "Groupes", element: "Éléments", agmo: "AGMO",
+const COURT = { type: "Types", statut: "Statuts", module: "Modules", groupe: "Groupes", element: "Éléments", agmo: "AGMO",
   responsable: "Responsables", region: "Régions", district: "Districts", periode: "Périodes", couleur: "Couleurs" };
 
 // Couleurs des statuts d'activité, dans l'ordre d'avancement (mêmes teintes que les badges).
@@ -54,15 +54,21 @@ function Legende({ etats }) {
   );
 }
 
-function GrilleType({ bloc, etats, masquerCloses }) {
+function urlFiche(code, requete) {
+  const params = new URLSearchParams(requete);
+  params.set("origine", "taches");
+  return `/activites/${encodeURIComponent(code)}/?${params}#taches`;
+}
+
+function GrilleType({ bloc, etats, masquerCloses, requete, ouvrir }) {
   const parCode = Object.fromEntries(etats.map((e) => [e.code, e]));
   const lignes = masquerCloses ? bloc.lignes.filter((l) => l.statut !== "Terminée" && l.statut !== "Abandonnée") : bloc.lignes;
   return (
     <div className="mb-4">
       <h3 className="h6 mb-2">{bloc.code} : {bloc.libelle} <span className="text-muted fw-normal">— {lignes.length} activité{lignes.length > 1 ? "s" : ""}</span></h3>
       {lignes.length === 0 ? <p className="small text-muted">Aucune activité en cours pour ce type.</p> : (
-        <div className="table-responsive">
-          <table className="table table-sm table-bordered align-middle gantt-grille mb-0">
+        <div className="table-defilement" role="region" aria-label={`Grille des tâches · ${bloc.libelle}`} tabIndex={0}>
+          <table className="table table-entetes-fixes table-sm table-bordered align-middle gantt-grille mb-0">
             <thead className="table-light"><tr>
               <th className="gantt-activite">Activité</th><th>Statut</th>
               {bloc.etapes.map((e) => <th key={e.ordre} className="text-center" title={`${e.code} : ${e.libelle} (statut associé : ${e.statut})`}>{e.code}</th>)}
@@ -71,7 +77,7 @@ function GrilleType({ bloc, etats, masquerCloses }) {
               {lignes.map((l) => (
                 <tr key={l.code}>
                   <td className="gantt-activite small" title={l.intitule}>
-                    {l.lien ? <a href={`/activites/${l.code}/`}>{l.code}</a> : <strong>{l.code}</strong>}{" "}
+                    {l.lien ? <a href={urlFiche(l.code, requete)}>{l.code}</a> : <strong>{l.code}</strong>}{" "}
                     <span className="text-muted">{l.intitule.length > 42 ? l.intitule.slice(0, 41) + "…" : l.intitule}</span>
                   </td>
                   <td className="small text-nowrap"><span className={"badge text-bg-" + (COULEURS_STATUT[l.statut] || "secondary")}>{l.statut}</span>
@@ -81,7 +87,11 @@ function GrilleType({ bloc, etats, masquerCloses }) {
                     return (
                       <td key={i} className="text-center p-1" title={c ? `${c.bulle} — ${e.libelle}` : "Pas de tâche"}
                           style={e ? { background: e.fond, color: e.texte } : undefined}>
-                        {e && <span className="gantt-texte">{e.symbole}{c.date ? " " + c.date : ""}</span>}
+                        {e && <button type="button" className="gantt-texte detail-etape"
+                          aria-label={`${l.code} · ${c.bulle} · ${e.libelle}`} aria-haspopup="dialog"
+                          onClick={() => ouvrir({ ligne: l, cellule: c, etat: e })}>
+                          {e.symbole}{c.date ? " " + c.date : ""}
+                        </button>}
                       </td>
                     );
                   })}
@@ -99,7 +109,14 @@ export default function TableauTaches({ export: urlExport }) {
   const [filtres, setFiltres] = useState(() => filtresDepuisUrl(CLES));
   const [donnees, setDonnees] = useState(null);
   const [erreur, setErreur] = useState("");
+  const dialogue = useRef(null);
+  const [detail, setDetail] = useState(null);
+  const [echeance, setEcheance] = useState("");
   const [masquerCloses, setMasquerCloses] = useState(false);
+
+  useEffect(() => {
+    if (detail) dialogue.current?.showModal();
+  }, [detail]);
 
   useEffect(() => {
     let actif = true;
@@ -111,7 +128,7 @@ export default function TableauTaches({ export: urlExport }) {
   const changer = (cle, valeur) => setFiltres((f) => ({ ...f, [cle]: valeur,
     ...(cle === "region" ? { district: "" } : {}), ...(cle === "groupe" ? { element: "" } : {}) }));
   const requete = useMemo(() => new URLSearchParams(Object.entries(filtres).filter(([, v]) => v)).toString(), [filtres]);
-  const filtresActifs = Object.values(filtres).some(Boolean);
+  const nbFiltres = Object.values(filtres).filter(Boolean).length;
 
   if (erreur) return <Erreur message={erreur} />;
   if (!donnees) return <Chargement />;
@@ -122,27 +139,43 @@ export default function TableauTaches({ export: urlExport }) {
   const etatsBarres = donnees.etats.filter((e) => e.code !== "sans_objet");
   const fondBarre = (e) => (e.code === "a_venir" ? "#9ec5fe" : e.code === "non_planifiee" ? "#ced4da" : e.fond);
 
+  const visibles = donnees.echeances.filter((e) => !echeance || e.etat === echeance);
+  const filtre = (c) => (
+    <div key={c}>
+      <div className="small text-muted mb-1">{COURT[c]}</div>
+      <MultiSelecteur nom={c} valeur={filtres[c]} options={donnees.choix[c]} tous={TOUS[c]} court={COURT[c]} onChange={changer} />
+    </div>
+  );
+  const autres = CLES.slice(3).filter((c) => c !== "district" || donnees.choix.district.length);
   return (
-    <div>
-      <div className="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div className="suivi-taches">
+      <header className="dashboard-header mb-3">
         <div>
-          <h1 className="h3 mb-0">Tableau de bord des tâches</h1>
-          <p className="text-muted small mb-0">Étapes T1 à T{Math.max(0, ...types.map((b) => b.etapes.length))} de chaque activité (feuille Suivi_Tâches). Situation au {new Date(donnees.aujourd_hui).toLocaleDateString("fr-FR")}.</p>
+          <h1>Tableau de bord des tâches</h1>
+          <p className="text-muted small mb-0">Situation au {new Date(donnees.aujourd_hui).toLocaleDateString("fr-FR")}</p>
         </div>
-        <div className="d-flex gap-2 no-print">
-          <a className="btn btn-sm btn-outline-success" href={urlExport + (requete ? "?" + requete : "")} title="Télécharger ce qui est affiché (mêmes filtres) au format Excel">⬇ Excel</a>
+        <div className="d-flex flex-wrap gap-2 no-print">
           <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => window.print()}>Imprimer / PDF</button>
+          <a className="btn btn-sm btn-primary" href={urlExport + (requete ? "?" + requete : "")}>Exporter Excel</a>
         </div>
+      </header>
+      <div className="no-print mb-3">
+        <div className="d-flex flex-wrap align-items-center gap-3 mb-2">
+          <h2 className="h6 mb-0">Filtres {nbFiltres > 0 && <span className="badge text-bg-light border">{nbFiltres}</span>}</h2>
+          {nbFiltres > 0 && <button type="button" className="btn btn-sm btn-link p-0"
+            onClick={() => setFiltres(Object.fromEntries(CLES.map((c) => [c, ""])))}>Effacer les filtres</button>}
+        </div>
+        <div className="dashboard-filters">{CLES.slice(0, 3).map(filtre)}</div>
+        <details className="mt-2" open={autres.some((c) => filtres[c]) || undefined}>
+          <summary className="small text-muted">Autres filtres</summary>
+          <div className="dashboard-filters mt-2">{autres.map(filtre)}</div>
+        </details>
       </div>
-
-      <div className="row g-2 mb-3 no-print">
-        {CLES.filter((c) => c !== "district" || donnees.choix.district.length).map((c) => (
-          <div className="col-6 col-md-4 col-xl" key={c}>
-            <MultiSelecteur nom={c} valeur={filtres[c]} options={donnees.choix[c]} tous={TOUS[c]} court={COURT[c]} onChange={changer} />
-          </div>
-        ))}
-        {filtresActifs && <div className="col-12"><a href="#" className="small" onClick={(e) => { e.preventDefault(); setFiltres(Object.fromEntries(CLES.map((c) => [c, ""]))); }}>Réinitialiser les filtres</a></div>}
-      </div>
+      {t.nb_activites === 0 ? <p role="status" className="alert alert-info">Aucune activité pour ces filtres.</p> : <>
+      <nav className="d-flex flex-wrap gap-2 mb-3 no-print" aria-label="Sections des tâches">
+        <a className="btn btn-sm btn-outline-primary" href="#echeances">Échéances ({donnees.echeances.length})</a>
+        <a className="btn btn-sm btn-outline-primary" href="#grille">Grille des étapes</a>
+      </nav>
 
       <h2 className="h6 text-uppercase text-muted mb-2">Activités</h2>
       <div className="row g-3 mb-3">
@@ -179,30 +212,35 @@ export default function TableauTaches({ export: urlExport }) {
         </div></div></div>
       </div>
 
-      {donnees.echeances.length > 0 && (
-        <div className="card my-4"><div className="card-body">
+      <div id="echeances" className="card my-4"><div className="card-body">
           <h2 className="h6 mb-2">Tâches en retard et échéances des 30 prochains jours</h2>
-          <div className="table-responsive" style={{ maxHeight: 320 }}>
-            <table className="table table-sm align-middle mb-0">
+          {donnees.echeances.length > 0 && <div className="d-flex flex-wrap gap-2 mb-2">
+            {[["", "Toutes"], ["en_retard", "En retard"], ["bientot", "À venir"]].map(([code, nom]) =>
+              <button type="button" key={code} aria-pressed={echeance === code}
+                className={"btn btn-sm " + (echeance === code ? "btn-primary" : "btn-outline-secondary")}
+                onClick={() => setEcheance(code)}>{nom} ({code ? donnees.echeances.filter((e) => e.etat === code).length : donnees.echeances.length})</button>)}
+          </div>}
+          {visibles.length === 0 ? <p className="text-muted mb-0" role="status">Aucune échéance dans cette sélection.</p> :
+          <div className="table-defilement" style={{ "--table-hauteur-max": "320px" }} role="region" aria-label="Échéances des tâches" tabIndex={0}>
+            <table className="table table-entetes-fixes table-sm align-middle mb-0">
               <thead className="table-light"><tr><th>Activité</th><th>Tâche</th><th>Étape</th><th>Date prévue</th><th className="text-end">Échéance</th></tr></thead>
               <tbody>
-                {donnees.echeances.map((e, i) => (
+                {visibles.map((e, i) => (
                   <tr key={i}>
-                    <td>{e.lien ? <a href={`/activites/${e.activite}/`}>{e.activite}</a> : e.activite}</td>
+                    <td>{e.lien ? <a href={urlFiche(e.activite, requete)}>{e.activite}</a> : e.activite}</td>
                     <td>{e.tache}</td><td className="small">{e.libelle}</td>
                     <td>{new Date(e.date_prevue).toLocaleDateString("fr-FR")}</td>
                     <td className="text-end">{e.jours < 0
                       ? <span className="badge text-bg-taux-rouge">{-e.jours} j de retard</span>
-                      : <span className="badge text-bg-taux-jaune">dans {e.jours} j</span>}</td>
+                      : <span className="badge text-bg-taux-jaune">{e.jours === 0 ? "Aujourd’hui" : `dans ${e.jours} j`}</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
         </div></div>
-      )}
 
-      <div className="card mb-4"><div className="card-body">
+      <div id="grille" className="card mb-4"><div className="card-body">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
           <h2 className="h6 mb-0">Gantt des étapes T1–T{Math.max(0, ...types.map((b) => b.etapes.length))} de toutes les activités</h2>
           <div className="form-check form-switch small mb-0 no-print">
@@ -210,11 +248,24 @@ export default function TableauTaches({ export: urlExport }) {
             <label className="form-check-label" htmlFor="masquer-closes">Masquer les activités terminées ou abandonnées</label>
           </div>
         </div>
-        <p className="small text-muted mb-2">Chaque case est une étape : date de réalisation si elle est faite, sinon date prévue (jj/mm/aa). Survoler une case donne le détail ; le code de l'activité ouvre sa fiche et son Gantt daté. Les étapes diffèrent selon le type d'activité : une grille par type.</p>
+        <p className="small text-muted mb-2">Sélectionnez une case pour voir les dates prévue et réalisée. Les codes cliquables ouvrent les fiches auxquelles vous avez accès.</p>
         <Legende etats={donnees.etats} />
         {types.length === 0 ? <p className="text-muted">Aucune activité pour ces filtres.</p>
-          : types.map((b) => <GrilleType key={b.code} bloc={b} etats={donnees.etats} masquerCloses={masquerCloses} />)}
+          : types.map((b) => <GrilleType key={b.code} bloc={b} etats={donnees.etats} masquerCloses={masquerCloses}
+            requete={requete} ouvrir={setDetail} />)}
       </div></div>
+      <dialog ref={dialogue} aria-labelledby="titre-etape" className="rounded-3 border p-4" onClose={() => setDetail(null)}>
+        {detail && <>
+          <h2 id="titre-etape" className="h5">{detail.ligne.code} · {detail.etat.libelle}</h2>
+          <p className="text-muted small">{detail.ligne.intitule}</p>
+          <p>{detail.cellule.bulle}</p>
+          <div className="d-flex flex-wrap justify-content-end gap-2">
+            <button type="button" className="btn btn-outline-secondary" onClick={() => dialogue.current.close()}>Fermer</button>
+            {detail.ligne.lien && <a className="btn btn-primary" href={urlFiche(detail.ligne.code, requete)}>Ouvrir la fiche</a>}
+          </div>
+        </>}
+      </dialog>
+      </>}
     </div>
   );
 }

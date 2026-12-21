@@ -13,7 +13,7 @@ from django.shortcuts import render
 
 from activites.models import Activite, Saisie
 from referentiels.choix import EtatSaisie, StatutActivite
-from referentiels.models import Entite, GroupeCout, Module, Responsable
+from referentiels.models import Entite, GroupeCout, Module, Responsable, TypeActivite
 
 from .services import indicateurs, taux_physique_pondere
 
@@ -27,7 +27,8 @@ AXES = [
 ]
 
 
-FILTRES = ("module", "groupe", "element", "agmo", "responsable", "region", "district", "periode", "couleur")
+FILTRES = ("module", "groupe", "element", "agmo", "responsable", "region", "district", "periode", "couleur",
+           "type", "statut")
 
 
 def valeurs(params, cle):
@@ -37,6 +38,12 @@ def valeurs(params, cle):
     if isinstance(brut, str):
         brut = [brut]
     return [v.strip() for b in brut for v in str(b or "").split(",") if v.strip()]
+
+
+def parametres_filtres(params):
+    return {cle: ",".join(valeurs(params, cle)) for cle in FILTRES}
+
+
 COULEURS = [("rouge", "Rouge (< 30 %)"), ("jaune", "Jaune (30–60 %)"), ("bleu", "Bleu (60–95 %)"), ("vert", "Vert (> 95 %)")]
 
 
@@ -60,7 +67,7 @@ def filtrer(qs, params):
     Plusieurs valeurs d'un même filtre = OU ; filtres différents = ET."""
     for cle, champ in (("module", "intervention__module_id"), ("groupe", "element_cout__groupe__code"),
                        ("element", "element_cout__code"), ("agmo", "entite_agmo__sigle"),
-                       ("responsable", "responsable_pr__code")):
+                       ("responsable", "responsable_pr__code"), ("type", "type__code"), ("statut", "statut")):
         v = valeurs(params, cle)
         if v:
             qs = qs.filter(**{f"{champ}__in": v})
@@ -181,6 +188,10 @@ def calculer(params):
     return activites, total, tableaux, filtres_actifs
 
 
+def choix_types():
+    return [(t.code, f"{t.code} : {t.libelle}") for t in TypeActivite.objects.order_by("code")]
+
+
 def choix_filtres():
     """Valeurs proposées dans les filtres du tableau de bord (écran Django et API React)."""
     return {
@@ -193,6 +204,8 @@ def choix_filtres():
             "periode": choix_periodes(),
             "district": [],  # rempli selon la région choisie (choix_districts)
             "couleur": COULEURS,
+            "type": choix_types(),
+            "statut": StatutActivite.choices,
     }
 
 
@@ -254,7 +267,7 @@ def taches_react(request):
 @login_required
 def tableau_de_bord(request):
     # Les utilisateurs internes voient le tableau de bord global (décision sur les rôles).
-    params = {k: request.GET.get(k, "") for k in FILTRES}
+    params = parametres_filtres(request.GET)
     activites, total, tableaux, filtres_actifs = calculer(params)
 
     modules = tableaux[0]["lignes"]

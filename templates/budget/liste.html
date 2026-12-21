@@ -6,42 +6,53 @@
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div>
     <h1 class="h3 mb-0">Suivi budgétaire GC7 — {{ programme }}</h1>
-    <p class="text-muted small mb-0">Remplace le fichier Suivi_budgétaire_GC7_CUMULE (feuille CUMUL). Montants en USD.
+    <p class="text-muted text-break small mb-0">Montants en USD. Les cumuls couvrent toutes les périodes.
       {% if dernier_import %}Dernier import : {{ dernier_import.nom_fichier }}, le {{ dernier_import.date|date:"d/m/Y" }}.{% endif %}</p>
   </div>
-  <a class="btn btn-outline-primary" href="{% url 'budget_tableau' %}?programme={{ programme.pk }}">Tableau de bord GC7</a>
+  <a class="btn btn-outline-primary" href="{% url 'budget_tableau' %}{% querystring programme=programme.pk vue=None q=None %}">Tableau de bord GC7</a>
   {% include "_exports.html" with url_export="export_budget" %}
   {% if est_admin %}<a class="btn btn-primary" href="{% url 'budget_import' %}">Importer un fichier GC7</a>{% endif %}
 </div>
 
+{% if filtre_actif %}
+<div class="alert alert-info small py-2">Filtres du tableau de bord appliqués.
+  <a href="{% url 'budget' %}?programme={{ programme.pk }}">Effacer les filtres</a>
+</div>
+{% endif %}
+<h2 class="h6">Synthèse avant recherche et sélection des lignes</h2>
 <div class="row g-3 mb-2">
-  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Budget réduit 3 années</div><div class="valeur">{{ s.budget|montant }}</div></div></div></div>
-  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Réalisé GC7 (comptabilité)</div><div class="valeur">{{ s.cumul_gc7|montant }}</div><div class="small text-muted">{{ s.absorption_gc7|pourcent:2 }} du budget</div></div></div></div>
-  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Réalisé selon le suivi e-M&amp;E (Plan-Suivi)</div><div class="valeur">{{ s.cumul_eme|montant }}</div></div></div></div>
-  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100 {% if s.nb_a_expliquer %}border-warning{% endif %}"><div class="card-body py-2"><div class="small text-muted">Écart e-M&amp;E − GC7</div><div class="valeur">{{ s.ecart|montant }}</div><div class="small">{{ s.nb_ecarts }} ligne{{ s.nb_ecarts|pluralize }} en écart, <a href="?vue=a_expliquer"><strong>{{ s.nb_a_expliquer }}</strong> à expliquer</a></div></div></div></div>
+  <div class="col-12 col-sm-6 col-xl-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Budget réduit sur trois ans</div><div class="valeur">{{ s.budget|montant }}</div></div></div></div>
+  <div class="col-12 col-sm-6 col-xl-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Réalisé GC7 (comptabilité)</div><div class="valeur">{{ s.cumul_gc7|montant }}</div><div class="small text-muted">{{ s.absorption_gc7|pourcent:2 }} du budget</div></div></div></div>
+  <div class="col-12 col-sm-6 col-xl-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Réalisé selon le suivi e-M&amp;E (Plan-Suivi)</div><div class="valeur">{{ s.cumul_eme|montant }}</div></div></div></div>
+  <div class="col-12 col-sm-6 col-xl-3"><div class="card carte-chiffre h-100 {% if s.nb_a_expliquer %}border-warning{% endif %}"><div class="card-body py-2"><div class="small text-muted">Écart e-M&amp;E − GC7</div><div class="valeur">{{ s.ecart|montant }}</div><div class="small">{{ s.nb_ecarts }} ligne{{ s.nb_ecarts|pluralize }} en écart, <a href="{% querystring vue='a_expliquer' %}"><strong>{{ s.nb_a_expliquer }}</strong> à expliquer</a></div></div></div></div>
 </div>
 <div class="card mb-3"><div class="card-body py-2 small d-flex flex-wrap gap-4">
-  {% for p, m in s.par_periode %}<div><span class="text-muted">{{ p.code }} ({{ p.libelle }}) :</span> <strong>{{ m|montant }}</strong></div>{% endfor %}
+  {% for p, m in s.par_periode %}{% if p in periodes %}<div><span class="text-muted">{{ p.code }} ({{ p.libelle }}) :</span> <strong>{{ m|montant }}</strong></div>{% endif %}{% endfor %}
   <div><span class="text-muted">Budget restant GC7 :</span> <strong>{{ s.restant|montant }}</strong></div>
   {% if s.nb_corrections %}<div class="text-warning-emphasis">{{ s.nb_corrections }} montant{{ s.nb_corrections|pluralize }} corrigé{{ s.nb_corrections|pluralize }} à la main</div>{% endif %}
 </div></div>
 
 <form class="d-flex flex-wrap gap-2 align-items-center mb-3" method="get">
-  <div class="btn-group btn-group-sm" role="group">
-    <a class="btn btn-outline-secondary {% if not vue %}active{% endif %}" href="?">Lignes utiles</a>
-    <a class="btn btn-outline-secondary {% if vue == 'ecarts' %}active{% endif %}" href="?vue=ecarts">En écart</a>
-    <a class="btn btn-outline-secondary {% if vue == 'a_expliquer' %}active{% endif %}" href="?vue=a_expliquer">À expliquer</a>
-    {% if est_admin %}<a class="btn btn-outline-secondary {% if vue == 'sans_activite' %}active{% endif %}" href="?vue=sans_activite">Sans activité</a>
-    <a class="btn btn-outline-secondary {% if vue == 'toutes' %}active{% endif %}" href="?vue=toutes">Toutes ({{ "TOM²PRO" }})</a>{% endif %}
+  <div class="d-flex flex-wrap gap-1" role="group" aria-label="Vue des lignes">
+    <a class="btn btn-sm btn-outline-secondary {% if not vue %}active{% endif %}" href="{% querystring vue=None %}">Lignes utiles</a>
+    <a class="btn btn-sm btn-outline-secondary {% if vue == 'ecarts' %}active{% endif %}" href="{% querystring vue='ecarts' %}">En écart</a>
+    <a class="btn btn-sm btn-outline-secondary {% if vue == 'a_expliquer' %}active{% endif %}" href="{% querystring vue='a_expliquer' %}">À expliquer</a>
+    {% if est_admin %}<a class="btn btn-sm btn-outline-secondary {% if vue == 'sans_activite' %}active{% endif %}" href="{% querystring vue='sans_activite' %}">Sans activité</a>
+    <a class="btn btn-sm btn-outline-secondary {% if vue == 'toutes' %}active{% endif %}" href="{% querystring vue='toutes' %}">Toutes ({{ "TOM²PRO" }})</a>{% endif %}
   </div>
+  <input type="hidden" name="programme" value="{{ programme.pk }}">
+  {% for cle, valeurs in filtres_gc7.items %}{% for valeur in valeurs %}
+    <input type="hidden" name="{{ cle }}" value="{{ valeur }}">
+  {% endfor %}{% endfor %}
   <input type="hidden" name="vue" value="{{ vue }}">
-  <input class="form-control form-control-sm" style="max-width:16rem" name="q" value="{{ q }}" placeholder="Code ou libellé">
+  <input class="form-control form-control-sm" style="max-width:16rem" type="search" aria-label="Code ou libellé" name="q" value="{{ q }}" placeholder="Code ou libellé">
   <button class="btn btn-sm btn-outline-secondary">Rechercher</button>
+  {% if q or vue %}<a class="small" href="{% querystring vue=None q=None %}">Réinitialiser la liste</a>{% endif %}
   <span class="small text-muted ms-auto">{{ lignes|length }} ligne{{ lignes|length|pluralize }}</span>
 </form>
 
-<div class="card"><div class="table-responsive">
-<table class="table table-sm table-hover align-middle mb-0 gc7">
+<div class="card"><div class="table-defilement table-defilement-page" role="region" aria-label="Lignes budgétaires GC7" tabindex="0">
+<table class="table table-entetes-fixes table-sm table-hover align-middle mb-0 gc7">
   <thead class="table-light"><tr>
     <th>Code</th><th>Libellé</th><th class="text-end">Budget</th>
     {% for p in periodes %}<th class="text-end" title="{{ p.libelle }}">{{ p.code }}</th>{% endfor %}
@@ -50,8 +61,8 @@
   <tbody>
   {% for x in lignes %}
     <tr>
-      <td class="fw-semibold"><a href="{% url 'budget_ligne' x.l.pk %}">{{ x.l.code }}</a>{% if x.l.activite and x.l.activite.code_tom2pro != x.l.code %}<div class="small text-muted">→ {{ x.l.activite.code_tom2pro }}</div>{% endif %}</td>
-      <td class="small">{{ x.l.libelle|truncatechars:60 }}</td>
+      <td class="fw-semibold"><a href="{% url 'budget_ligne' x.l.pk %}{% querystring programme=programme.pk %}">{{ x.l.code }}</a>{% if x.l.activite and x.l.activite.code_tom2pro != x.l.code %}<div class="small text-muted">→ {{ x.l.activite.code_tom2pro }}</div>{% endif %}</td>
+      <td class="small" title="{{ x.l.libelle }}">{{ x.l.libelle|truncatechars:60 }}</td>
       <td class="text-end">{{ x.l.budget_reduit|montant }}</td>
       {% for r in x.montants %}<td class="text-end {% if r.source == 'saisie' %}text-warning-emphasis fw-semibold{% endif %}" {% if r.source == 'saisie' %}title="Corrigé à la main"{% endif %}>{% if r and r.montant %}{{ r.montant|montant }}{% else %}<span class="text-muted">–</span>{% endif %}</td>{% endfor %}
       <td class="text-end fw-semibold">{{ x.cumul|montant }}</td>
@@ -61,7 +72,7 @@
       <td>{% if x.a_expliquer %}<span class="badge text-bg-warning">À expliquer</span>{% elif x.l.explication_ecart_cumul %}<span class="badge text-bg-light border" title="{{ x.l.explication_ecart_cumul }}">Expliqué</span>{% endif %}</td>
     </tr>
   {% empty %}
-    <tr><td colspan="12" class="text-center text-muted py-4">Aucune ligne.{% if est_admin and not periodes %} Importez d'abord un fichier GC7.{% endif %}</td></tr>
+    <tr><td colspan="{{ periodes|length|add:8 }}" class="text-center text-muted py-4">Aucune ligne ne correspond à cette sélection.{% if est_admin and not periodes %} Importez d'abord un fichier GC7.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>

@@ -45,7 +45,10 @@ from referentiels.models import Entite, Programme, Responsable
 from . import services
 from .models import Axe, Evaluation, Recommandation, SuiviRecommandation
 
-FICHIER_RECO = Path(djsettings.BASE_DIR) / "donnees_test" / "Tableau-suivi-recommandations-CS8.xlsx"
+DOSSIER_RECETTE = Path(djsettings.BASE_DIR) / "donnees_test"
+FICHIER_RECO = DOSSIER_RECETTE / "Tableau-suivi-recommandations-CS8.xlsx"
+if not FICHIER_RECO.exists():
+    FICHIER_RECO = DOSSIER_RECETTE / "Tableau_de_suivi_recommandations_UCP_CS8.xlsx"
 
 
 class BaseReco(TestCase):
@@ -71,6 +74,24 @@ class BaseReco(TestCase):
 
 
 class PerimetreTests(BaseReco):
+    def test_filtre_responsables_et_export_sur_le_meme_perimetre(self):
+        from exports.tests import ouvrir
+
+        autre = Recommandation.objects.create(axe=self.axe, numero=8, lead=self.gp, sous_theme="Hors filtre")
+        autre.responsables_lies.add(self.gp)
+        self.reco.responsables_lies.add(self.gp)
+        self.client.force_login(self.admin)
+        params = {"responsable": [self.rf.code, "INCONNU"]}
+        liste = self.client.get(reverse("recommandations"), params)
+        self.assertEqual([l["r"] for l in liste.context["lignes"]], [self.reco])
+        classeur = ouvrir(self.client.get(reverse("export_recommandations"), params))
+        feuille = classeur["Tableau de suivi"]
+        self.assertIn("Responsables liés : RF, INCONNU", feuille["A2"].value)
+        self.assertEqual([r[0] for r in feuille.iter_rows(min_row=6, values_only=True)], [7])
+
+        liste = self.client.get(reverse("recommandations"), {"responsable": [self.rf.code, self.gp.code]})
+        self.assertEqual([l["r"].numero for l in liste.context["lignes"]], [7, 8])
+
     def test_qui_voit(self):
         for user in (self.lead, self.rf_user, self.agmo, self.admin):
             self.assertTrue(services.peut_voir(user, self.reco), user)

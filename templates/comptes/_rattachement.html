@@ -1,0 +1,18 @@
+<script>
+(() => {
+  const choix = document.querySelectorAll('input[name="role"], select[name="role_demande"]');
+  function actualiser() {
+    const role = document.querySelector('input[name="role"]:checked, select[name="role_demande"]')?.value;
+    for (const [nom, attendu] of [["entite", "AgMo"], ["responsable", "Responsable UCP"]]) {
+      const bloc = document.getElementById("bloc-" + nom);
+      const champ = bloc.querySelector("select");
+      bloc.hidden = role !== attendu;
+      champ.disabled = bloc.hidden;
+      champ.required = !bloc.hidden;
+    }
+  }
+  choix.forEach(champ => champ.addEventListener("change", actualiser));
+  window.addEventListener("pageshow", actualiser);
+  actualiser();
+})();
+</script>

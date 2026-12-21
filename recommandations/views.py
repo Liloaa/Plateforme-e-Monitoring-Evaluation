@@ -4,7 +4,7 @@ from datetime import date
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Q
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -21,28 +21,10 @@ from .models import Axe, Recommandation
 def liste(request):
     aujourd_hui = date.today()
     base = services.visibles(request.user).select_related("axe__evaluation", "lead") \
-        .prefetch_related("suivis", "entites_liees", "sous_actions").order_by("axe__evaluation__titre", "numero")
-    from tableaux_de_bord.views import valeurs
-    f = {k: request.GET.get(k, "") for k in ("q", "cloture")}
-    f.update({k: valeurs(request.GET, k) for k in ("axe", "lead", "statut", "urgence")})  # choix multiples (ch. 6)
-    qs = base
-    if f["q"]:
-        qs = qs.filter(Q(sous_theme__icontains=f["q"]) | Q(constat__icontains=f["q"]) |
-                       Q(recommandations__icontains=f["q"]) | Q(texte_responsables__icontains=f["q"]))
-    if f["axe"]:
-        qs = qs.filter(axe__libelle__in=f["axe"])
-    if f["lead"]:
-        qs = qs.filter(lead__code__in=f["lead"])
-    if f["statut"]:
-        qs = qs.filter(statut__in=f["statut"])
+        .prefetch_related("suivis", "entites_liees", "sous_actions", "responsables_lies").order_by("axe__evaluation__titre", "numero")
+    f = services.filtres_liste(request.GET)
     lignes = []
-    for r in qs:
-        urg = services.urgence_affichee(r, aujourd_hui)
-        prop = services.cloture_proposee(r)
-        if f["urgence"] and urg not in f["urgence"]:
-            continue
-        if f["cloture"] and not prop:
-            continue
+    for r, urg, prop in services.filtrer_liste(base, f, aujourd_hui):
         # Les commentaires repris d'Excel n'ont pas de date connue : on ne les compte pas.
         dernier = max((s.date for s in r.suivis.all() if s.auteur_id), default=None)
         lignes.append({"r": r, "urgence": urg, "jours": r.jours_restants(aujourd_hui), "proposition": prop,
@@ -57,16 +39,16 @@ def liste(request):
         "axe": {"libelles": [a for a, _ in synth["par_axe"]], "valeurs": [n for _, n in synth["par_axe"]]},
         "lead": {"libelles": [l for l, _ in synth["par_lead"]], "valeurs": [n for _, n in synth["par_lead"]]},
     }
-    from django.urls import reverse
 
     from .frise import frise
     return render(request, "recommandations/liste.html", {
         "repartitions": repartitions, "filtre_actif": any(f.values()), "total_general": len(tout),
-        "frise": frise(filtrees, lambda pk: reverse("recommandation", args=[pk]), aujourd_hui),
+        "frise": frise(filtrees, lambda pk: reverse("recommandation", args=[pk], query=request.GET), aujourd_hui),
         "graphiques": [("statut", "statut"), ("urgence", "urgence"), ("axe", "axe"), ("lead", "Lead UCP")],
         "lignes": lignes, "s": synth, "f": f,
         "axes": [(a, a) for a in sorted({r.axe.libelle for r in tout})],
         "leads": [(c, c) for c in sorted({r.lead.code for r in tout})],
+        "responsables_lies": sorted({(p.code, str(p)) for r in tout for p in r.responsables_lies.all()}),
         "statuts": services.STATUTS_SAISISSABLES,
         "urgences": [(u, u) for u in [*Urgence.values, services.SANS_URGENCE]],
         "est_admin": est_admin(request.user),
@@ -96,7 +78,7 @@ def detail(request, pk):
                 messages.success(request, f"Suivi enregistré. Statut : {suivi.statut}.")
             else:
                 messages.success(request, "Suivi enregistré.")
-            return redirect("recommandation", pk=reco.pk)
+            return redirect(reverse("recommandation", args=[reco.pk], query=request.GET))
         except ValidationError as e:
             for champ, msgs in e.message_dict.items():
                 for m in msgs:
@@ -129,7 +111,7 @@ def editer(request, pk=None):
     if request.method == "POST" and form.is_valid():
         r = form.save()
         messages.success(request, f"Recommandation n°{r.numero} enregistrée.")
-        return redirect("recommandation", pk=r.pk)
+        return redirect(reverse("recommandation", args=[r.pk], query=request.GET))
     return render(request, "recommandations/form.html", {"form": form, "r": reco})
 
 
@@ -141,7 +123,7 @@ def archiver(request, pk):
     reco.archivee = request.POST.get("restaurer") != "1"
     reco.save(update_fields=["archivee"])
     messages.success(request, f"Recommandation n°{reco.numero} {'archivée' if reco.archivee else 'restaurée'}.")
-    return redirect("recommandations")
+    return redirect(reverse("recommandations", query=request.GET))
 
 
 # --- V2 : sous-actions -------------------------------------------------------------------------
@@ -160,11 +142,11 @@ def sous_action(request, pk, sa_pk=None):
         if request.POST.get("supprimer") and sa:
             services.supprimer_sous_action(request.user, sa)
             messages.success(request, "Sous-action supprimée.")
-            return redirect("recommandation", pk=reco.pk)
+            return redirect(reverse("recommandation", args=[reco.pk], query=request.GET))
         if form.is_valid():
             services.enregistrer_sous_action(request.user, reco, form.save(commit=False))
             messages.success(request, "Sous-action enregistrée.")
-            return redirect("recommandation", pk=reco.pk)
+            return redirect(reverse("recommandation", args=[reco.pk], query=request.GET))
     return render(request, "recommandations/sous_action.html", {"r": reco, "form": form, "sa": sa})
 
 
@@ -179,7 +161,7 @@ def avancer_sous_action(request, pk, sa_pk):
         messages.success(request, f"Avancement enregistré : {sa.statut}.")
     except ValidationError as e:
         messages.error(request, " ".join(e.messages))
-    return redirect("recommandation", pk=reco.pk)
+    return redirect(reverse("recommandation", args=[reco.pk], query=request.GET))
 
 
 # --- V2 (RG34) : pièces justificatives --------------------------------------------------------
@@ -192,7 +174,7 @@ def deposer_piece(request, pk):
     fichier = request.FILES.get("fichier")
     if not fichier:
         messages.error(request, "Choisissez un fichier.")
-        return redirect("recommandation", pk=reco.pk)
+        return redirect(reverse("recommandation", args=[reco.pk], query=request.GET))
     sa = None
     if request.POST.get("sous_action"):
         sa = SousAction.objects.filter(pk=request.POST["sous_action"], recommandation=reco).first()
@@ -201,7 +183,7 @@ def deposer_piece(request, pk):
         messages.success(request, f"Pièce jointe ajoutée : {p.nom_original}.")
     except ValidationError as e:
         messages.error(request, " ".join(e.messages))
-    return redirect("recommandation", pk=reco.pk)
+    return redirect(reverse("recommandation", args=[reco.pk], query=request.GET))
 
 
 @login_required
@@ -226,4 +208,4 @@ def supprimer_piece(request, pk, piece_pk):
     piece = get_object_or_404(PieceJointe, pk=piece_pk, recommandation=reco)
     services.supprimer_piece(request.user, piece)
     messages.success(request, f"Pièce jointe supprimée : {piece.nom_original}.")
-    return redirect("recommandation", pk=reco.pk)
+    return redirect(reverse("recommandation", args=[reco.pk], query=request.GET))

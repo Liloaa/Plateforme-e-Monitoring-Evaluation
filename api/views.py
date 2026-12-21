@@ -24,9 +24,9 @@ def moi(request):
 
 @api_view(["GET"])
 def tableau_de_bord(request):
-    from tableaux_de_bord.views import (FILTRES, calculer, carte_activites, choix_districts, choix_elements,
-                                        choix_filtres, valeurs)
-    params = {k: request.query_params.get(k, "") for k in FILTRES}
+    from tableaux_de_bord.views import (calculer, carte_activites, choix_districts, choix_elements,
+                                        choix_filtres, parametres_filtres, valeurs)
+    params = parametres_filtres(request.query_params)
     regions = [r for r in valeurs(params, "region") if len(r) == 4]
     # Un district hors des régions choisies est ignoré ; un élément de coût hors des groupes choisis aussi.
     params["district"] = ",".join(d for d in valeurs(params, "district") if any(d.startswith(r) for r in regions))
@@ -40,6 +40,7 @@ def tableau_de_bord(request):
         "filtres": params,
         "choix": {k: [{"valeur": v, "libelle": l} for v, l in liste] for k, liste in choix.items()},
         "en_attente": Saisie.objects.filter(etat=EtatSaisie.SOUMISE, activite__in=activites).count(),
+        "objectif_absorption": _objectif_absorption(None),
         "statuts": [{"code": c, "libelle": l} for c, l in StatutActivite.choices],
         "total": _ind(total),
         "axes": [{"cle": t["cle"], "titre": t["titre"],
@@ -48,6 +49,18 @@ def tableau_de_bord(request):
                  for t in tableaux],
         "carte": carte_activites(activites, regions[0] if len(regions) == 1 and len(valeurs(params, "region")) == 1 else None),
     })
+
+
+def _objectif_absorption(programme):
+    """Q7 : objectif d'absorption (Paramétrage, 80 % par défaut), en fraction."""
+    from referentiels.models import Parametre, Programme
+    programme = programme or Programme.objects.order_by("pk").first()
+    if programme is None:
+        return None
+    try:
+        return float(Parametre.lire(programme, Parametre.OBJECTIF_ABSORPTION)) / 100
+    except ValueError:
+        return 0.8
 
 
 @api_view(["GET"])
@@ -62,8 +75,19 @@ def budget(request):
     if programme is None:
         return Response({"programme": None, "programmes": []})
     periodes = services.periodes_du(programme)
-    lignes = list(services.lignes_visibles(request.user, programme).select_related(
-        "activite__element_cout__groupe"))
+    filtres = services.filtres_gc7(request.query_params)
+    affichees = services.periodes_affichees(periodes, filtres)
+    base = services.lignes_visibles(request.user, programme)
+    champs = {
+        "module": ("activite__intervention__module_id", "activite__intervention__module__libelle"),
+        "groupe": ("activite__element_cout__groupe__code", "activite__element_cout__groupe__libelle"),
+        "element": ("activite__element_cout__code", "activite__element_cout__libelle"),
+    }
+    reliees = base.filter(activite__isnull=False)
+    choix = {cle: [{"valeur": str(v), "libelle": l} for v, l in reliees.values_list(id_, libelle).distinct().order_by(libelle)]
+             for cle, (id_, libelle) in champs.items()}
+    choix["periode"] = [{"valeur": p.code, "libelle": f"{p.code} — {p.libelle}".rstrip(" —")} for p in periodes]
+    lignes = list(services.filtrer_lignes_gc7(base, filtres).select_related("activite__element_cout__groupe"))
     s = services.synthese(lignes, periodes)
     f = lambda v: None if v is None else float(v)
 
@@ -96,12 +120,14 @@ def budget(request):
     ecarts.sort(key=lambda x: abs(x["ecart"]), reverse=True)
 
     return Response({
+        "objectif_absorption": _objectif_absorption(programme),
         "programme": {"valeur": programme.pk, "libelle": str(programme)},
         "programmes": [{"valeur": p.pk, "libelle": str(p)} for p in programmes],
+        "choix": choix,
         "seuil": float(services.SEUIL_ECART),
         "admin": est_admin(request.user),
         "periodes": [{"code": p.code, "libelle": p.libelle, "debut": p.date_debut, "fin": p.date_fin,
-                      "montant": f(m)} for p, m in s["par_periode"]],
+                      "montant": f(m)} for p, m in s["par_periode"] if p in affichees],
         "synthese": {"budget": f(s["budget"]), "cumul_gc7": f(s["cumul_gc7"]), "restant": f(s["restant"]),
                      "absorption_gc7": f(s["absorption_gc7"]), "cumul_eme": f(s["cumul_eme"]),
                      "ecart": f(s["ecart"]), "nb_ecarts": s["nb_ecarts"], "nb_a_expliquer": s["nb_a_expliquer"],
@@ -115,13 +141,12 @@ def budget(request):
 
 @api_view(["GET"])
 def taches(request):
-    """Tableau de bord des tâches (ch. 10) : mêmes filtres que /api/tableau-de-bord/, plus le type d'activité."""
+    """Tableau de bord des tâches (ch. 10), avec les filtres du tableau de bord des activités."""
     from activites.services import activites_visibles
-    from referentiels.models import TypeActivite
     from tableaux_de_bord.taches import calculer_taches
-    from tableaux_de_bord.views import FILTRES, choix_districts, choix_elements, choix_filtres, valeurs
+    from tableaux_de_bord.views import choix_districts, choix_elements, choix_filtres, parametres_filtres, valeurs
 
-    params = {k: request.query_params.get(k, "") for k in FILTRES + ("type",)}
+    params = parametres_filtres(request.query_params)
     regions = [r for r in valeurs(params, "region") if len(r) == 4]
     params["district"] = ",".join(d for d in valeurs(params, "district") if any(d.startswith(r) for r in regions))
     elements_ok = {c for c, _ in choix_elements(valeurs(params, "groupe"))}
@@ -131,7 +156,6 @@ def taches(request):
     choix = choix_filtres()
     choix["district"] = choix_districts(regions)
     choix["element"] = choix_elements(valeurs(params, "groupe"))
-    choix["type"] = [(t.code, f"{t.code} : {t.libelle}") for t in TypeActivite.objects.order_by("code")]
     donnees["filtres"] = params
     donnees["choix"] = {k: [{"valeur": v, "libelle": l} for v, l in liste] for k, liste in choix.items()}
     total = donnees["total"]

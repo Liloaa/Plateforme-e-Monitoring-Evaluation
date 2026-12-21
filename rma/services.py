@@ -4,6 +4,7 @@ Complétude = rapports reçus / rapports attendus.
 Promptitude = rapports reçus à temps / rapports attendus (définition DHIS2 « reporting rate on time »).
 RG11 : la région vient toujours du district (code P), jamais de la colonne REGION du fichier.
 """
+import re
 from decimal import Decimal
 
 from django.db.models import Sum
@@ -11,6 +12,8 @@ from django.db.models import Sum
 from .models import RapportRMA, ZoneAdmin
 
 NIVEAUX = {"communautaire": "Communautaire (fokontany)", "csb": "Formations sanitaires (CSB, FSBP)"}
+COULEURS_CARTE = (("rouge", "Rouge (< 30 %)"), ("jaune", "Jaune (30 à moins de 60 %)"),
+                  ("bleu", "Bleu (60 à 95 %)"), ("vert", "Vert (> 95 %)"))
 
 
 def libelle_mois(periode):
@@ -20,6 +23,27 @@ def libelle_mois(periode):
 
 def periodes_disponibles():
     return list(RapportRMA.objects.values_list("periode", flat=True).distinct().order_by("periode"))
+
+
+def selection(params, periodes):
+    """Période et géographie partagées entre l'écran et le classeur."""
+    p = {k: params.get(k, "") for k in ("niveau", "type", "debut", "fin", "region", "district", "commune", "couleur")}
+    for cle in ("debut", "fin"):
+        if not re.fullmatch(r"20\d{2}(0[1-9]|1[0-2])", p[cle]):
+            p[cle] = ""
+    if periodes and not p["debut"] and not p["fin"]:
+        p["debut"], p["fin"] = periodes[max(0, len(periodes) - 12)], periodes[-1]
+    region = ZoneAdmin.objects.filter(niveau=1, pcode=p["region"]).first() if p["region"] else None
+    districts = ZoneAdmin.objects.filter(niveau=2, parent=region) if region else ZoneAdmin.objects.filter(niveau=2)
+    district = districts.filter(pcode=p["district"]).select_related("parent").first() if p["district"] else None
+    if district:
+        region = district.parent
+    commune = ZoneAdmin.objects.filter(niveau=3, pcode=p["commune"], parent=district).first() if district and p["commune"] else None
+    p.update({"region": region.pcode if region else "", "district": district.pcode if district else "",
+              "commune": commune.pcode if commune else ""})
+    if p["couleur"] not in dict(COULEURS_CARTE):
+        p["couleur"] = ""
+    return p, region, district, commune
 
 
 def filtrer(params):
@@ -56,6 +80,20 @@ SOMMES = {"attendu": Sum("attendu"), "recu": Sum("recu"), "a_temps": Sum("a_temp
 
 def total(qs):
     return _ligne(**qs.aggregate(**SOMMES))
+
+
+def couverture_communes(qs, params):
+    """Part des communes officielles de la zone ayant au moins un rapport reçu dans la sélection."""
+    communes = ZoneAdmin.objects.filter(niveau=3)
+    if params.get("region"):
+        communes = communes.filter(parent__parent__pcode=params["region"])
+    if params.get("district"):
+        communes = communes.filter(parent__pcode=params["district"])
+    if params.get("commune"):
+        communes = communes.filter(pcode=params["commune"])
+    total = communes.count()
+    couvertes = qs.filter(zone__in=communes, recu__gt=0).values("zone_id").distinct().count()
+    return {"communes": total, "couvertes": couvertes, "taux": _taux(couvertes, total)}
 
 
 def par_region(qs):

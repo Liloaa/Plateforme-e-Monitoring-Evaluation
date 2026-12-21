@@ -2,7 +2,7 @@
 {% block titre %}{{ t.get_type_display }}{% endblock %}
 {% block contenu %}
 {% if t.active %}<meta http-equiv="refresh" content="4">{% endif %}
-<nav class="small mb-2"><a href="{% if t.type == 'alertes' %}{% url 'taches' %}{% else %}{% url 'rma_importer' %}{% endif %}">← Retour</a></nav>
+<nav class="small mb-2" aria-label="Retour"><a href="{{ url_retour }}">← {{ libelle_retour }}</a></nav>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
   <div><h1 class="h4 mb-0">{{ t.get_type_display }} n°{{ t.pk }}</h1>
     <div class="text-muted small">{% firstof t.parametres.nom t.parametres.semaine %} · demandé le {{ t.date_creation|date:"d/m/Y H:i" }}{% if t.cree_par %} par {{ t.cree_par }}{% endif %}</div></div>
@@ -34,9 +34,9 @@
     </ul>
     {% if r.avertissement %}<div class="alert alert-warning small py-2"><strong>{{ r.avertissement }}</strong><ul class="mb-0">{% for x in r.lignes_ignorees %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
     {% if peut_confirmer %}
-      <form method="post" action="{% url 'tache_confirmer' t.pk %}" class="text-end">{% csrf_token %}
+      <form method="post" action="{% url 'tache_confirmer' t.pk %}{% querystring %}" class="text-end">{% csrf_token %}
         <button class="btn btn-primary">Confirmer l'import</button></form>
-    {% elif suite %}<p class="small">Import lancé : <a href="{% url 'tache' suite.pk %}">tâche n°{{ suite.pk }}</a>.</p>
+    {% elif suite %}<p class="small">Import lancé : <a href="{% url 'tache' suite.pk %}{% querystring %}">tâche n°{{ suite.pk }}</a>.</p>
     {% elif t.type == "import_rma" %}<a class="btn btn-outline-primary" href="{% url 'rma' %}">Voir les RMA</a>{% endif %}
   {% endif %}
 </div></div>
@@ -45,6 +45,7 @@
 {% if t.type == "alertes" and not t.active and r %}
 <div class="card"><div class="card-body">
   {% if r.echeances is not None %}<p class="mb-1"><strong>{{ r.echeances_envoyees }}</strong> e-mail(s) d'échéance envoyé(s) pour {{ r.echeances }} échéance(s){% if r.echeances_deja %}, {{ r.echeances_deja }} déjà envoyé(s) cette semaine{% endif %}{% if r.echeances_sans_destinataire %}, <span class="text-danger">{{ r.echeances_sans_destinataire }} échéance(s) sans destinataire</span>{% endif %}.</p>{% endif %}
+  {% if r.echecs %}<div class="alert alert-danger py-2 mb-2"><strong>{{ r.echecs }} e-mail(s) non envoyé(s)</strong> : le serveur d'envoi n'a pas répondu ou a refusé (Internet coupé, mot de passe d'application Gmail). Ils repartiront au prochain passage. Vérifiez l'envoi avec le bouton « Envoyer un e-mail de test ».</div>{% endif %}
   <p class="mb-2"><strong>{{ r.envoyees }}</strong> récapitulatif(s) envoyé(s){% if r.deja %}, {{ r.deja }} déjà envoyé(s) cette semaine{% endif %}, {{ r.sans_objet }} compte(s) sans rien à signaler.</p>
   <ul class="small mb-0">{% for d in r.detail %}<li>{{ d }}</li>{% endfor %}</ul>
 </div></div>

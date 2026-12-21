@@ -16,7 +16,7 @@ from imports.models import TacheFond
 from referentiels.choix import EtatSaisie
 
 from . import services
-from .models import AlerteEnvoyee
+from .models import AlerteEcheance, AlerteEnvoyee
 
 TANA = ZoneInfo("Indian/Antananarivo")
 
@@ -114,6 +114,18 @@ class AlertesTests(BaseActivite):
         r = services.envoyer_alertes(self.lundi + timedelta(days=7))
         self.assertEqual(r["echeances_envoyees"], 2)
         self.assertIn("en retard de 17j", mail.outbox[-1].subject)
+
+    def test_envoi_en_echec_repart_au_passage_suivant(self):
+        """Serveur d'envoi injoignable : rien n'est noté comme envoyé, l'alerte repart au passage suivant."""
+        from unittest import mock
+        self.retarder()
+        with mock.patch("django.core.mail.backends.locmem.EmailBackend.send_messages", side_effect=OSError("réseau")), \
+                self.assertLogs("eme.alertes", level="WARNING"):
+            r = services.envoyer_alertes(self.lundi)
+        self.assertEqual((r["echeances_envoyees"], r["echecs"] > 0), (0, True))
+        self.assertFalse(AlerteEcheance.objects.exists())
+        r = services.envoyer_alertes(self.lundi + timedelta(days=1))
+        self.assertEqual((r["echeances_envoyees"], r["echecs"]), (2, 0))
 
     def test_recapitulatif_une_fois_par_semaine(self):
         from activites.models import Saisie

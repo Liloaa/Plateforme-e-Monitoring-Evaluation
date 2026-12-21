@@ -1,16 +1,35 @@
 {% for e in form.non_field_errors %}<div class="alert alert-danger small py-2">{{ e }}</div>{% endfor %}
 <div class="row g-3">
-  {% for f in form %}{% if f.name == "username" or f.name == "first_name" or f.name == "last_name" or f.name == "email" or f.name == "telephone" %}
-  <div class="col-md-{% if f.name == 'username' or f.name == 'email' %}6{% else %}4{% endif %}">{{ f.label_tag }}{{ f }}{% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}{% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
-  {% endif %}{% endfor %}
-  <div class="col-12"><label class="form-label">Rôles</label><div class="d-flex flex-wrap gap-4">
-    <div class="form-check">{{ form.est_admin_eme }} <label class="form-check-label" for="{{ form.est_admin_eme.id_for_label }}">Administrateur</label></div>
-    <div class="form-check">{{ form.est_agmo }} <label class="form-check-label" for="{{ form.est_agmo.id_for_label }}">AgMo</label></div>
-    <div class="form-check">{{ form.est_responsable_ucp }} <label class="form-check-label" for="{{ form.est_responsable_ucp.id_for_label }}">Responsable UCP</label></div></div>
-    <div class="form-text">Un compte peut cumuler plusieurs rôles. AgMo : 2 comptes actifs au plus par entité.</div></div>
-  <div class="col-md-6">{{ form.entite.label_tag }}{{ form.entite }}{% for e in form.entite.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
-  <div class="col-md-6">{{ form.responsable.label_tag }}{{ form.responsable }}{% for e in form.responsable.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+  <div class="col-12"><h2 class="h6 mb-0">Identité et coordonnées</h2></div>
+  {% include "comptes/_champ.html" with f=form.first_name %}
+  {% include "comptes/_champ.html" with f=form.last_name %}
+  {% include "comptes/_champ.html" with f=form.email %}
+  {% include "comptes/_champ.html" with f=form.telephone %}
+  {% include "comptes/_champ.html" with f=form.username large=True %}
+  <div class="col-12"><hr class="my-0"></div>
+  <fieldset class="col-12">
+    <legend class="fs-6 fw-semibold">Rôle du compte (obligatoire)</legend>
+    <div class="d-flex flex-wrap gap-3">
+      {% for choix in form.role %}
+        <div class="form-check mb-0">{{ choix.tag }} <label class="form-check-label" for="{{ choix.id_for_label }}">{{ choix.choice_label }}</label></div>
+      {% endfor %}
+    </div>
+    {% for e in form.role.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+  </fieldset>
+  <div class="col-12" id="bloc-entite">
+    {{ form.entite.label_tag }}{{ form.entite }}
+    <div class="form-text">Entité obligatoire. Deux comptes AgMo actifs au maximum par entité.</div>
+    {% for e in form.entite.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+  </div>
+  <div class="col-12" id="bloc-responsable">
+    {{ form.responsable.label_tag }}{{ form.responsable }}
+    <div class="form-text">Code responsable obligatoire.</div>
+    {% for e in form.responsable.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+  </div>
   {% if form.mdp_temporaire %}
-  <div class="col-md-6">{{ form.mdp_temporaire.label_tag }}{{ form.mdp_temporaire }}<div class="form-text">{{ form.mdp_temporaire.help_text }}</div>{% for e in form.mdp_temporaire.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+  <div class="col-12 border-top pt-3">
+    {% include "comptes/_mot_temporaire.html" with f=form.mdp_temporaire %}
+  </div>
   {% endif %}
 </div>
+{% include "comptes/_rattachement.html" %}

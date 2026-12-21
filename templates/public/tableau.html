@@ -8,7 +8,7 @@
   .legende span { display: inline-block; width: .9rem; height: .9rem; border-radius: 2px; vertical-align: -2px; margin-right: .25rem; }
 </style>
 {% if apercu %}<div class="alert alert-warning py-2 small no-print"><strong>Aperçu administrateur :</strong> cette page n'est pas publiée. Pour la rendre visible sans compte : Paramétrage › Paramètres › « Publier le tableau de bord public ».</div>{% endif %}
-<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+<header class="dashboard-header mb-3">
   <div>
     <h1 class="h3 mb-0">Suivi-évaluation de l'UCP — {{ programme.libelle|default:programme.code }}</h1>
     <p class="text-muted small mb-0">Tableau de bord public : chiffres agrégés, mis à jour en continu. Montants en {{ programme.devise|default:"USD" }}.</p>
@@ -17,7 +17,7 @@
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()">Imprimer / PDF</button>
     {% if not user.is_authenticated %}<a class="btn btn-sm btn-primary" href="{% url 'login' %}">Se connecter</a>{% endif %}
   </div>
-</div>
+</header>
 
 <h2 class="h5 mt-2">Activités du programme</h2>
 <div class="row g-3 mb-3">
@@ -31,8 +31,8 @@
     <h3 class="h6 mb-1">Activités par statut</h3>
     <div style="height: 230px"><canvas id="rep-statuts" role="img" aria-label="Activités par statut"></canvas></div>
   </div></div></div>
-  <div class="col-lg-7"><div class="card h-100"><div class="table-responsive">
-    <table class="table table-sm align-middle mb-0">
+  <div class="col-lg-7"><div class="card h-100"><div class="table-defilement" role="region" aria-label="Résultats par module" tabindex="0">
+    <table class="table table-entetes-fixes table-sm align-middle mb-0">
       <thead class="table-light"><tr><th>Module</th><th class="text-end">Budget</th><th class="text-end">Réalisé</th><th class="text-end">% Absorption</th><th class="text-end">Activités</th><th class="text-end">% Clôture</th></tr></thead>
       {% for m in modules %}<tr><td class="small">{{ m.libelle }}</td><td class="text-end text-nowrap">{{ m.ind.budget_pluriannuel|montant }}</td>
         <td class="text-end text-nowrap">{{ m.ind.realisation_cumulee|montant }}</td><td class="text-end">{{ m.ind.taux_absorption|pourcent:1 }}</td>
@@ -65,8 +65,8 @@
       <h3 class="h6 mb-1">Complétude et promptitude par mois (%)</h3>
       <div style="height: 220px"><canvas id="courbe" role="img" aria-label="Évolution mensuelle"></canvas></div>
     </div></div>
-    <div class="card"><div class="table-responsive" style="max-height: 320px"><table class="table table-sm mb-0">
-      <thead class="table-light sticky-top"><tr><th>Région</th><th class="text-end">Complétude</th><th class="text-end">Promptitude</th></tr></thead>
+    <div class="card"><div class="table-defilement" style="--table-hauteur-max: 320px" role="region" aria-label="Rapports par région" tabindex="0"><table class="table table-entetes-fixes table-sm mb-0">
+      <thead class="table-light"><tr><th>Région</th><th class="text-end">Complétude</th><th class="text-end">Promptitude</th></tr></thead>
       {% for r in rma.regions %}<tr><td>{{ r.nom }}</td><td class="text-end">{% if r.vide %}—{% else %}<span class="badge text-bg-{{ r.completude|couleur_taux }}">{{ r.completude|pourcent:1 }}</span>{% endif %}</td><td class="text-end">{% if not r.vide %}{{ r.promptitude|pourcent:1 }}{% endif %}</td></tr>{% endfor %}
     </table></div></div>
   </div>

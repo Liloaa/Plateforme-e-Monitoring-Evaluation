@@ -5,23 +5,23 @@
 {% include "parametrage/_menu.html" %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div><h1 class="h3 mb-0">Types d'activité et étapes</h1>
-  <p class="text-muted small mb-0">Feuille Listes_Taches. Le statut d'une activité est celui de l'étape dont la date de réalisation est la plus récente.</p></div>
+  <p class="text-muted small mb-0">Le statut d'une activité est celui de l'étape dont la date de réalisation est la plus récente.</p></div>
   <a class="btn btn-primary" href="{% url 'parametrage_type_nouveau' %}">+ Nouveau type</a>
 </div>
 <div class="row g-3">
 {% for t in types %}
   <div class="col-lg-6">
     <div class="card h-100">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <div class="card-header bg-white d-flex flex-wrap gap-2 justify-content-between align-items-center">
         <div><strong>{{ t.code }}</strong> · {{ t.libelle }} <span class="text-muted small">— {{ t.nb }} activité{{ t.nb|pluralize }}</span></div>
         <a class="btn btn-sm btn-outline-primary" href="{% url 'parametrage_type' t.pk %}">Modifier</a>
       </div>
-      <table class="table table-sm mb-0">
+      <div class="table-responsive"><table class="table table-sm mb-0">
         {% for e in t.etapes.all %}
           <tr><td class="text-nowrap" style="width:3.5rem"><strong>{{ e.code }}</strong></td><td class="small">{{ e.libelle }}</td>
           <td class="text-end"><span class="badge text-bg-{{ e.statut_associe|couleur_statut }}">{{ e.get_statut_associe_display }}</span></td></tr>
         {% endfor %}
-      </table>
+      </table></div>
     </div>
   </div>
 {% endfor %}

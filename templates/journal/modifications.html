@@ -2,15 +2,17 @@
 {% block titre %}Journal des modifications{% endblock %}
 {% block contenu %}
 <h1 class="h3 mb-1">Journal des modifications</h1>
-<p class="text-muted small mb-3">Qui a changé quoi, et quand : activités, tâches, budget GC7, recommandations, paramétrage (200 dernières modifications). Les connexions sont dans le journal de sécurité.</p>
+<p class="text-muted small mb-3">Qui a changé quoi, et quand : activités, tâches, budget GC7, recommandations, paramétrage (200 dernières modifications). Les connexions sont dans le <a href="{% url 'journal_securite' %}">journal de sécurité</a>.</p>
 <form class="row g-2 mb-3" method="get">
-  <div class="col-md-3"><select class="form-select" name="source" onchange="this.form.submit()"><option value="">Toutes les données</option>
+  <div class="col-md-3"><select class="form-select" aria-label="Données modifiées" name="source" onchange="this.form.submit()"><option value="">Toutes les données</option>
     {% for c, l in sources %}<option value="{{ c }}" {% if source == c %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="col-md-3"><select class="form-select" name="auteur" onchange="this.form.submit()"><option value="">Tous les utilisateurs</option>
+  <div class="col-md-3"><select class="form-select" aria-label="Auteur" name="auteur" onchange="this.form.submit()"><option value="">Tous les utilisateurs</option>
     {% for u in auteurs %}<option value="{{ u.pk }}" {% if auteur == u.pk|stringformat:"d" %}selected{% endif %}>{{ u.username }}</option>{% endfor %}</select></div>
   <div class="col-md-4 d-flex align-items-center"><div class="form-check">
     <input type="hidden" name="humains" value="0"><input class="form-check-input" type="checkbox" name="humains" value="1" id="h" {% if humains %}checked{% endif %} onchange="this.form.submit()">
     <label class="form-check-label small" for="h">Seulement les modifications faites par des personnes (sans imports ni calculs)</label></div></div>
+  <div class="col-md-2"><a class="btn btn-outline-secondary" href="{% url 'journal_modifications' %}">Réinitialiser</a></div>
 </form>
-<div class="card"><div class="table-responsive">{% include "journal/_lignes.html" %}</div></div>
+<p class="small text-muted">{{ lignes|length }} modification{{ lignes|length|pluralize }} affichée{{ lignes|length|pluralize }}</p>
+<div class="card"><div class="table-defilement table-defilement-page" role="region" aria-label="Journal des modifications" tabindex="0">{% include "journal/_lignes.html" %}</div></div>
 {% endblock %}

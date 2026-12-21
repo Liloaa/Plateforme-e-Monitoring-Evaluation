@@ -6,6 +6,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from activites.tests import BaseActivite
+from budget.tests import FICHIER_GC7
 from comptes.models import Utilisateur
 from imports.services import importer_listes_taches, importer_plan_suivi
 from imports.tests import FICHIER
@@ -59,12 +60,11 @@ class RecetteAPITests(TestCase):
         self.assertAlmostEqual(t["reliquat"], 159123.43, places=2)
 
 
-@skipUnless(FICHIER.exists(), "Fichier de recette absent")
+@skipUnless(FICHIER.exists() and FICHIER_GC7.exists(), "Fichiers de recette absents")
 class RecetteBudgetAPITests(TestCase):
     @classmethod
     def setUpTestData(cls):
         from imports.services import importer_gc7
-        from budget.tests import FICHIER_GC7
         importer_listes_taches(FICHIER)
         importer_plan_suivi(FICHIER, aujourd_hui=date(2026, 12, 10))
         importer_gc7(FICHIER_GC7)

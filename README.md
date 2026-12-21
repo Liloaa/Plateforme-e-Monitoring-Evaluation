@@ -1,5 +1,7 @@
 # e-M&E — plateforme de suivi-évaluation de l'UCP
 
+[Guide pratique des trois profils, de Docker et de la restauration](Guide-eME.md)
+
 Application Django issue de la conception UML 2TUP (document « e-M&E — Conception UML 2TUP »).
 Elle remplace pour l'usage quotidien les fichiers Excel de l'UCP : Plan-Suivi-SRPS-CS7, Suivi budgétaire GC7,
 Tableau de suivi des recommandations et UCP_SRPS (RMA).
@@ -38,7 +40,7 @@ python manage.py executer_taches           # terminal 2 : imports RMA et alertes
 
 ## Déploiement avec Docker
 
-Trois conteneurs : `db` (PostgreSQL 16), `web` (site, gunicorn) et `taches` (imports RMA et alertes du lundi).
+Docker Compose lance `db` (PostgreSQL 16), `web` (application), `taches` (imports RMA et alertes du lundi) et `sauvegarde` (copie quotidienne de la base et des pièces justificatives).
 
 ```bash
 cp .env.docker.exemple .env.docker        # puis remplacer les valeurs « changer-… »
@@ -81,12 +83,18 @@ e-M&E tourne entièrement dans Docker Desktop, sur le PC qui l'héberge. Points 
    (adresse mise dans les liens des e-mails), puis `docker compose up -d`. Autoriser le port 8000 dans le pare-feu
    Windows si demandé. Les autres utilisent alors http://192.168.1.20:8000. Donner au PC une adresse IP fixe (box ou
    service informatique) pour que l'adresse ne change pas.
-5. **Sauvegardes.** `bash docker/sauvegarder.sh` (Git Bash, dans le dossier du projet) : base + pièces justificatives
-   dans `sauvegardes/`, 10 dernières gardées. À faire au moins chaque semaine et à copier sur un disque externe : si
-   le disque du PC lâche, c'est la seule copie. Restauration sur une base vide :
-   `docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"' < sauvegardes/eme_<date>.sql` et
-   `docker compose cp sauvegardes/pieces_<date>/. web:/app/media`.
-6. **Ne jamais lancer** `docker compose down -v` : l'option `-v` supprime les volumes, donc toutes les données.
+5. **Sauvegardes (automatiques).** Le service `sauvegarde` fait chaque jour, dès que le PC est allumé, une copie
+   de la base et des pièces justificatives dans `sauvegardes/auto/` (`eme_<date>.sql.gz`, `pieces_<date>.tar.gz`) ;
+   les 14 derniers jours sont gardés (`EME_SAUVEGARDE_JOURS` dans `.env.docker` pour changer). Suivi :
+   `docker compose logs sauvegarde`. Chaque semaine, copier le dossier `sauvegardes` sur un disque externe : si le
+   disque du PC lâche, c'est la seule copie. Sauvegarde manuelle à tout moment : `bash docker/sauvegarder.sh`.
+   Restauration sur une base vide :
+   `gunzip -c sauvegardes/auto/eme_<date>.sql.gz | docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'`
+   puis `docker compose cp` du contenu de `pieces_<date>.tar.gz` (décompressé) vers `web:/app/media`.
+6. **Un seul e-M&E sur le port 8000.** Pendant que Docker tourne, lancer le serveur de développement sur un autre
+   port : `python manage.py runserver 8001` (http://localhost:8001, base `db.sqlite3`). Sinon le navigateur peut
+   tomber sur lui au lieu de Docker, avec d'autres comptes : « Identifiant ou mot de passe incorrect ».
+7. **Ne jamais lancer** `docker compose down -v` : l'option `-v` supprime les volumes, donc toutes les données.
 
 ## Écrans React (`frontend/`)
 
@@ -195,11 +203,13 @@ Suivi : Administration › Tâches de fond.
 
 ## Tests
 
+Pour vérifier les formats des tableaux de bord et les seuils de couleur RG7, exécuter `npm test` dans `frontend/` avec Node.js 22. Pour lancer la suite Django depuis la racine du projet, activer l’environnement virtuel puis exécuter la commande suivante.
+
 ```bash
 python manage.py test
 ```
 
-163 tests : règles, écrans, droits, sécurité, imports. Avec les fichiers dans `donnees_test/`, les tests de recette
+La suite couvre les règles, écrans, droits, connexions et imports. Avec les fichiers dans `donnees_test/`, les tests de recette
 vérifient que e-M&E retrouve les chiffres d'Excel (67 activités, budget 4 038 685,47, absorption 65,82 %, performance
 43,22 %, GC7 1 639 782,33, 36 recommandations…).
 
@@ -255,7 +265,7 @@ physique pondérée (tableau de bord), absorption GC7 (tableau de bord budget).
   d'activités par statut et en retard ; tâches réalisées, à temps, en retard, échéance ≤ 30 jours ; barres empilées
   par type d'activité (tâches par état, activités par statut) ; liste des tâches en retard et des échéances proches ;
   « Gantt T1–T12 » sous forme de grille (une ligne par activité, une colonne par étape du type, couleur = état, date
-  dans la case). Mêmes filtres que le tableau de bord, plus le type d'activité ; export Excel avec le détail des tâches.
+  dans la case). Filtres de statut et de type d’activité sur les deux tableaux de bord ; export Excel avec le détail des tâches.
   Données : `/api/taches/`, calculs dans `tableaux_de_bord/taches.py`.
 
 - **Frise chronologique des recommandations** (cahier des charges, ch. 10) : sur la page Recommandations, une ligne
@@ -275,7 +285,17 @@ physique pondérée (tableau de bord), absorption GC7 (tableau de bord budget).
   (outils : `pip install pyshp shapely`, seulement pour cette commande). À relancer seulement si l'OCHA publie un
   nouveau découpage. Les codes utilisés sont les anciens P-codes (MG11103210), ceux de la base.
 
-## Reste à faire
+- **Décisions du 16/12/2026** (registre des décisions, questions Q1 à Q15) :
+  - **RG8, valeurs validées seulement** : la saisie d'un AgMo est une proposition (`Saisie` « Soumise ») ; la valeur
+    officielle (tableaux de bord, taux, statut, alertes, exports) ne change qu'à la validation par le Responsable UCP
+    ou l'administrateur. La fiche montre à l'AgMo ses propositions en attente ; remettre la valeur officielle retire
+    la proposition. Code : `activites/services.py` (`_creer_saisie`, `propositions`, `valider`).
+  - **Contribution au module** (Q4) : `Activite.contribution_module()`, sur la fiche et dans l'export.
+  - **Objectif d'absorption** (Q7) : paramètre du programme, 80 % par défaut, repère sur les deux jauges d'absorption.
+  - **Taux de clôture** (Q5) : formule d'Excel gardée, terminées et abandonnées affichées séparément.
+  - **Sauvegarde quotidienne automatique** (Q15) : service `sauvegarde` (voir « Docker sur un PC »).
+  - **Accès** : réseau du bureau seulement ; page publique activée par l'administrateur (Paramétrage) sur autorisation.
 
-- Rien d'obligatoire. Pistes : graphique « RMA attendus vs reçus » ; vérifier en recette les écarts signalés au
-  responsable (carte SVG au lieu de Leaflet, Lead seul pour « Réalisé », Gantt en grille, volume des alertes).
+## Recette et mise en service
+
+Le [dossier de recette et le guide de lecture des écrans](Mise-a-jour-dossier-soutenance.md#recette-des-fonctionnalités) décrivent les chiffres vérifiés, les filtres, la couverture des communes et les adaptations à faire valider par l’UCP. La mise en service dépend notamment de la validation des fichiers à reprendre et du test de réception SMTP.

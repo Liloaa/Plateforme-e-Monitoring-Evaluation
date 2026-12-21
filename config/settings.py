@@ -188,3 +188,18 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "COERCE_DECIMAL_TO_STRING": False,
 }
+
+# Journal des erreurs : en production (DEBUG=0), Django n'affiche plus rien par défaut. Ces réglages écrivent
+# chaque erreur serveur (500) avec sa trace, et les avertissements d'e-ME, dans la sortie du conteneur :
+# « docker compose logs web » ou « docker compose logs taches » permet alors de comprendre une panne.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"simple": {"format": "{asctime} {levelname} {name} : {message}", "style": "{"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple"}},
+    "loggers": {
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+        "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "eme": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+}

@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from activites.models import Activite
@@ -23,13 +24,12 @@ from .models import LigneBudgetaire
 def _programme(request):
     programmes = Programme.objects.order_by("code")
     pk = request.GET.get("programme")
-    return (programmes.filter(pk=pk).first() if pk else None) or programmes.first(), programmes
+    return (programmes.filter(pk=pk).first() if pk and pk.isdigit() else None) or programmes.first(), programmes
 
 
 @login_required
 def tableau(request):
     """Tableau de bord Budget GC7 en React (frontend/src/pages/TableauBudget.jsx), données : /api/budget/."""
-    from django.urls import reverse
     return render(request, "react/page.html", {
         "titre": "Tableau de bord Budget GC7", "page": "tableau-budget",
         "donnees": {"export": reverse("export_budget")}, "secours": reverse("budget"),
@@ -43,26 +43,19 @@ def liste(request):
         messages.info(request, "Aucun programme pour l'instant.")
         return redirect("accueil")
     periodes = services.periodes_du(programme)
-    toutes = [l for l in services.lignes_visibles(request.user, programme).order_by("code")]
+    filtres = services.filtres_gc7(request.GET)
+    affichees = services.periodes_affichees(periodes, filtres)
+    base = services.lignes_visibles(request.user, programme)
+    toutes = list(services.filtrer_lignes_gc7(base, filtres).order_by("code"))
     vue = request.GET.get("vue", "")
-    q = request.GET.get("q", "").strip().upper()
     lignes = []
-    for l in toutes:
-        if vue != "toutes" and not services.ligne_utile(l):
-            continue
+    for l in services.selection_lignes(toutes, request.GET):
         e = services.ecart(l)
-        if vue == "ecarts" and (e is None or abs(e) <= services.SEUIL_ECART):
-            continue
-        if vue == "a_expliquer" and not services.a_expliquer(l):
-            continue
-        if vue == "sans_activite" and l.activite_id:
-            continue
-        if q and q not in l.code and q.lower() not in l.libelle.lower():
-            continue
-        lignes.append({"l": l, "montants": services.montants(l, periodes), "cumul": services.cumul(l), "ecart": e,
+        lignes.append({"l": l, "montants": services.montants(l, affichees), "cumul": services.cumul(l), "ecart": e,
                        "a_expliquer": services.a_expliquer(l)})
     return render(request, "budget/liste.html", {
-        "programme": programme, "programmes": programmes, "periodes": periodes, "lignes": lignes,
+        "programme": programme, "programmes": programmes, "periodes": affichees, "lignes": lignes,
+        "filtres_gc7": filtres, "filtre_actif": any(filtres.values()),
         "s": services.synthese(toutes, periodes), "vue": vue, "q": request.GET.get("q", ""),
         "est_admin": est_admin(request.user), "seuil": services.SEUIL_ECART,
         "dernier_import": Import.objects.filter(type="gc7", programme=programme).order_by("-date").first(),
@@ -117,7 +110,7 @@ def ligne(request, pk):
                 messages.success(request, f"Ligne {ligne.code} reliée à {code}." if activite else "Rattachement retiré.")
             except ValidationError as e:
                 messages.error(request, " ".join(e.messages))
-        return redirect("budget_ligne", pk=ligne.pk)
+        return redirect(reverse("budget_ligne", kwargs={"pk": ligne.pk}, query=request.GET))
     if request.method == "POST" and form.is_valid():
         if not modifiable:
             raise PermissionDenied
@@ -128,7 +121,7 @@ def ligne(request, pk):
             messages.success(request, f"Ligne {ligne.code} enregistrée"
                                       + (f" : {n} montant{'s' if n > 1 else ''} corrigé{'s' if n > 1 else ''} à la main."
                                          if n else "."))
-            return redirect("budget_ligne", pk=ligne.pk)
+            return redirect(reverse("budget_ligne", kwargs={"pk": ligne.pk}, query=request.GET))
         except ValidationError as e:
             for champ, msgs in e.message_dict.items():
                 for m in msgs:

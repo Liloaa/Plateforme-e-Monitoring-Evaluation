@@ -2,7 +2,7 @@
 {% load eme %}
 {% block titre %}Mes activités{% endblock %}
 {% block contenu %}
-<div class="d-flex justify-content-between align-items-end mb-3">
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-end mb-3">
   <div>
     <h1 class="h3 mb-0">Mes activités</h1>
     <p class="text-muted mb-0 small">{{ total }} activité{{ total|pluralize }} dans votre périmètre</p>
@@ -10,10 +10,11 @@
   {% include "_exports.html" with url_export="export_activites" %}
 </div>
 
-<div class="row g-3 mb-4">
+<div class="small text-muted mb-2">Statuts sur tout votre périmètre · Sélectionnez un statut pour filtrer la liste.</div>
+<div class="row g-2 mb-3">
   {% for code, libelle, nombre in cartes %}
   <div class="col-6 col-md-4 col-xl-2">
-    <a class="text-decoration-none" href="?statut={{ code|urlencode }}">
+    <a class="text-decoration-none" href="{% querystring statut=code %}">
       <div class="card carte-chiffre h-100 border-{{ code|couleur_statut }}" title="{{ definitions_statut|cle:code }}">
         <div class="card-body py-2">
           <div class="small text-muted">{{ libelle }}</div>
@@ -25,7 +26,7 @@
   {% endfor %}
 </div>
 {% if en_retard %}
-  <div class="alert alert-danger py-2"><a class="alert-link" href="?delai=En+retard">{{ en_retard }} activité{{ en_retard|pluralize }} en retard</a> sur leur planning.</div>
+  <div class="alert alert-danger py-2"><a class="alert-link" href="{% querystring delai='En retard' %}">{{ en_retard }} activité{{ en_retard|pluralize }} en retard</a> dans votre périmètre.</div>
 {% endif %}
 
 <details class="mb-3">
@@ -43,52 +44,69 @@
   </div>
 </details>
 
-<form class="row g-2 mb-3" method="get">
-  <div class="col-md-4"><input class="form-control" name="q" value="{{ filtres.q }}" placeholder="Rechercher un code ou un intitulé"></div>
-  <div class="col-md-2">{% include "_filtre_multiple.html" with nom="statut" titre="Tous les statuts" titre_court="Statuts" options=statuts choisis=filtres.statut %}</div>
-  <div class="col-md-2">{% include "_filtre_multiple.html" with nom="delai" titre="Tous les délais" titre_court="Délais" options=delais choisis=filtres.delai %}</div>
-  <div class="col-md-3">{% include "_filtre_multiple.html" with nom="module" titre="Tous les modules" titre_court="Modules" options=modules choisis=filtres.module %}</div>
-  <div class="col-md-1 d-grid"><button class="btn btn-primary">Filtrer</button></div>
-  <div class="col-md-3">{% include "_filtre_multiple.html" with nom="groupe" titre="Tous les groupes de coût" titre_court="Groupes" options=groupes choisis=filtres.groupe %}</div>
-  <div class="col-md-3">{% include "_filtre_multiple.html" with nom="element" titre="Tous les éléments de coût" titre_court="Éléments" options=elements choisis=filtres.element %}</div>
-  <div class="col-md-2">{% include "_filtre_multiple.html" with nom="periode" titre="Toutes les périodes" titre_court="Périodes" options=periodes choisis=filtres.periode %}</div>
-  <div class="col-md-2">{% include "_filtre_multiple.html" with nom="couleur" titre="Toutes les couleurs" titre_court="Couleurs" options=couleurs choisis=filtres.couleur %}</div>
-  <div class="col-md-2 d-flex align-items-center"><a class="small" href="?">Réinitialiser</a></div>
+<form class="recherche-activites mb-3 no-print" method="get">
+  <div class="grille-activites">
+    <input class="form-control" type="search" name="q" value="{{ filtres.q }}" aria-label="Rechercher un code ou un intitulé" placeholder="Code ou intitulé">
+    <div>{% include "_filtre_multiple.html" with nom="statut" titre="Tous les statuts" titre_court="Statuts" options=statuts choisis=filtres.statut %}</div>
+    <div>{% include "_filtre_multiple.html" with nom="delai" titre="Tous les délais" titre_court="Délais" options=delais choisis=filtres.delai %}</div>
+    <div>{% include "_filtre_multiple.html" with nom="module" titre="Tous les modules" titre_court="Modules" options=modules choisis=filtres.module %}</div>
+  </div>
+  <details class="mt-2" {% if filtres.groupe or filtres.element or filtres.periode or filtres.couleur or filtres.type %}open{% endif %}>
+    <summary class="small text-primary">Autres filtres</summary>
+    <div class="grille-activites mt-2">
+    <div>{% include "_filtre_multiple.html" with nom="groupe" titre="Tous les groupes de coût" titre_court="Groupes" options=groupes choisis=filtres.groupe %}</div>
+    <div>{% include "_filtre_multiple.html" with nom="element" titre="Tous les éléments de coût" titre_court="Éléments" options=elements choisis=filtres.element %}</div>
+    <div>{% include "_filtre_multiple.html" with nom="periode" titre="Toutes les périodes" titre_court="Périodes" options=periodes choisis=filtres.periode %}</div>
+    <div>{% include "_filtre_multiple.html" with nom="couleur" titre="Toutes les couleurs" titre_court="Couleurs" options=couleurs choisis=filtres.couleur %}</div>
+    <div>{% include "_filtre_multiple.html" with nom="type" titre="Tous les types d’activité" titre_court="Types d’activité" options=types choisis=filtres.type %}</div>
+    </div>
+  </details>
+  {% for cle, valeurs in caches %}{% if valeurs %}
+    <span class="badge text-bg-light border mt-2">{{ cle|capfirst }} · {{ valeurs|join:", " }}</span>
+  {% endif %}{% endfor %}
+  <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+    <button class="btn btn-primary">Filtrer</button>
+    <a class="small" href="{% url 'mes_activites' %}">Effacer les filtres</a>
+    <strong class="small ms-auto">{{ lignes|length }} activité{{ lignes|length|pluralize }} sur {{ total }}</strong>
+  </div>
   {% for cle in caches %}{% for v in cle.1 %}<input type="hidden" name="{{ cle.0 }}" value="{{ v }}">{% endfor %}{% endfor %}
 </form>
 
 <div class="card">
-  <div class="table-responsive">
-  <table class="table table-hover mb-0">
+  <div class="table-defilement table-defilement-page liste-activites" role="region" aria-label="Tableau des activités" tabindex="0">
+  <table class="table table-hover table-entetes-fixes activites-table mb-0">
     <thead class="table-light">
       <tr>
-        <th>Code</th><th>Intitulé</th><th>AgMo</th><th>Responsable</th>
-        <th class="text-end">Budget (USD)</th><th class="text-end">Absorption</th>
-        <th class="text-end">Réalisation physique</th><th>Statut</th><th>Délai</th>
+        <th scope="col" class="text-nowrap">Code</th><th scope="col">Intitulé</th><th scope="col" class="text-nowrap">AgMo</th>
+        <th scope="col">Responsable PR</th><th scope="col">Responsable SR</th>
+        <th scope="col" class="text-end text-nowrap">Budget (USD)</th><th scope="col" class="text-end text-nowrap">Absorption</th>
+        <th scope="col" class="text-end">Réalisation physique</th><th scope="col">Statut</th><th scope="col">Délai</th>
       </tr>
     </thead>
     <tbody>
     {% for a, ex in lignes %}
       <tr>
-        <td><a href="{% url 'fiche_activite' a.code_tom2pro %}" class="fw-semibold">{{ a.code_tom2pro }}</a></td>
-        <td class="intitule"><a href="{% url 'fiche_activite' a.code_tom2pro %}" class="text-body text-decoration-none">{{ a.intitule|truncatechars:90 }}</a>
+        {% url 'fiche_activite' a.code_tom2pro as url_fiche %}
+        <td data-champ="Code" class="text-nowrap"><a href="{{ url_fiche }}{% querystring %}" class="fw-semibold">{{ a.code_tom2pro }}</a></td>
+        <td data-champ="Intitulé" class="intitule"><a href="{{ url_fiche }}{% querystring %}" class="text-body text-decoration-none" title="{{ a.intitule }}">{{ a.intitule|truncatechars:90 }}</a>
           <div class="small text-muted">{{ a.intervention.module|truncatechars:60 }}</div></td>
-        <td class="small">{{ a.entite_agmo }}</td>
-        <td class="small">{{ a.responsable_pr }}</td>
-        <td class="text-end">{{ a.budget_pluriannuel|montant }}</td>
-        <td class="text-end"><span class="badge text-bg-{{ a.taux_absorption|couleur_absorption }}">{{ a.taux_absorption|pourcent }}</span></td>
-        <td class="text-end"><span class="badge text-bg-{{ a.taux_physique|couleur_taux }}">{{ a.taux_physique|pourcent }}</span></td>
-        <td style="min-width:10rem">
+        <td data-champ="AgMo" class="activites-colonne-entite">{{ a.entite_agmo }}</td>
+        <td data-champ="Responsable PR" class="activites-colonne-entite">{{ a.responsable_pr }}</td>
+        <td data-champ="Responsable SR" class="activites-colonne-entite">{{ a.entite_sr|default_if_none:"—" }}</td>
+        <td data-champ="Budget (USD)" class="text-end text-nowrap">{{ a.budget_pluriannuel|montant }}</td>
+        <td data-champ="Absorption" class="text-end"><span class="badge text-bg-{{ a.taux_absorption|couleur_absorption }}">{{ a.taux_absorption|pourcent }}</span></td>
+        <td data-champ="Réalisation physique" class="text-end"><span class="badge text-bg-{{ a.taux_physique|couleur_taux }}">{{ a.taux_physique|pourcent }}</span></td>
+        <td data-champ="Statut" class="activites-colonne-statut">
           <span class="badge text-bg-{{ a.statut|couleur_statut }}" title="{{ ex.definition_statut }}">{{ a.statut }}</span>
           <div class="small text-muted mt-1">{% if ex.determinante %}{{ ex.determinante.etape.code }} {{ ex.determinante.etape.libelle|truncatechars:28 }}<br>le {{ ex.determinante.date_realisation|date:"d/m/Y" }}{% else %}aucune étape réalisée{% endif %}</div>
         </td>
-        <td style="min-width:9rem">
+        <td data-champ="Délai" class="activites-colonne-delai">
           <span class="badge text-bg-{{ a.delai|couleur_delai }}" title="{{ ex.definition_delai }}">{{ a.delai }}</span>
           {% if ex.en_retard %}<div class="small text-danger mt-1">{{ ex.en_retard|length }} tâche{{ ex.en_retard|length|pluralize }} en retard<br>{% with t=ex.en_retard.0 %}{{ t.0.etape.code }} : {{ t.1 }} j{% endwith %}</div>{% endif %}
         </td>
       </tr>
     {% empty %}
-      <tr><td colspan="9" class="text-center text-muted py-4">Aucune activité ne correspond. <a href="?">Réinitialiser</a></td></tr>
+      <tr><td colspan="10" class="text-center text-muted py-4">{% if total %}Aucune activité ne correspond à ces filtres. <a href="{% url 'mes_activites' %}">Afficher toutes mes activités</a>{% else %}Aucune activité ne vous est affectée pour le moment.{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

@@ -3,7 +3,7 @@
 {% block titre %}{{ titre }}{% endblock %}
 {% block contenu %}
 {# Écran React : le menu, la connexion et les droits restent gérés par Django ; React affiche le contenu. #}
-<div id="racine-react" data-page="{{ page }}" {% for cle, valeur in donnees.items %}data-{{ cle }}="{{ valeur }}" {% endfor %}>
+<div id="racine-react" data-page="{{ page }}" {% if peut_voir_a_valider %}data-validation="{% url 'a_valider' %}"{% endif %} {% for cle, valeur in donnees.items %}data-{{ cle }}="{{ valeur }}" {% endfor %}>
   <div class="d-flex align-items-center gap-2 text-muted py-5 justify-content-center">
     <div class="spinner-border spinner-border-sm" role="status"></div> Chargement…
   </div>

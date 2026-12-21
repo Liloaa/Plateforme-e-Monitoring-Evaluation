@@ -5,9 +5,9 @@
   "description": "Écrans React de e-M&E (tableaux de bord), servis par Django",
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "watch": "vite build --watch",
-    "test": "vitest run"
+    "build": "node node_modules/vite/bin/vite.js build",
+    "watch": "npm run build -- --watch",
+    "test": "node --test"
   },
   "dependencies": {
     "chart.js": "^4.4.4",

@@ -1,4 +1,5 @@
 """Suivi budgétaire GC7 : lecture du fichier, import, écarts, corrections et droits."""
+import os
 import tempfile
 from datetime import date
 from decimal import Decimal
@@ -20,7 +21,13 @@ from imports.tests import FICHIER as FICHIER_PS
 from . import services
 from .models import LigneBudgetaire, Periode, Realisation
 
-FICHIER_GC7 = Path(settings.BASE_DIR) / "donnees_test" / "Suivi-budgetaire-GC7.xls"
+DOSSIER_RECETTE = Path(settings.BASE_DIR) / "donnees_test"
+FICHIER_GC7_STANDARD = DOSSIER_RECETTE / "Suivi-budgetaire-GC7.xls"
+FICHIER_GC7 = Path(os.environ.get(
+    "EME_FICHIER_GC7",
+    FICHIER_GC7_STANDARD if FICHIER_GC7_STANDARD.exists()
+    else DOSSIER_RECETTE / "Suivi budgétaire GC7 CUMULE 06 08 26.xls",
+))
 
 
 def fichier_gc7(lignes, periodes=("Réalisations A1\nJuillet au déc 2024", "Réalisations A2\nJan au déc 2025"), total=True):
@@ -75,6 +82,23 @@ class ImportGC7Tests(BaseActivite):
         self.assertEqual(services.cumul(ligne), Decimal("150"))
         self.assertEqual(services.ecart(ligne), self.activite.realisation_cumulee - 150)
         self.assertFalse(services.ligne_utile(LigneBudgetaire.objects.get(code="N999")))
+
+    def test_filtres_du_tableau_et_export_gc7(self):
+        from exports.tests import ouvrir
+
+        self.importer()
+        self.client.force_login(self.admin)
+        a = self.activite
+        filtres = {"programme": self.prog.pk, "module": a.intervention.module_id,
+                   "groupe": a.element_cout.groupe.code, "element": a.element_cout.code, "periode": "A2"}
+        donnees = self.client.get(reverse("api_budget"), filtres).json()
+        self.assertEqual(donnees["synthese"]["nb_lignes"], 1)
+        self.assertEqual(donnees["synthese"]["cumul_gc7"], 150)
+        self.assertEqual([(p["code"], p["montant"]) for p in donnees["periodes"]], [("A2", 50)])
+        feuille = ouvrir(self.client.get(reverse("export_budget"), filtres))["CUMUL"]
+        self.assertEqual([c.value for c in feuille[feuille.max_row]][4:6], [50, 150])
+        donnees = self.client.get(reverse("api_budget"), {**filtres, "module": "inconnu"}).json()
+        self.assertEqual(donnees["synthese"]["nb_lignes"], 0)
 
     def test_somme_des_periodes_controlee(self):
         f = fichier_gc7([(self.code, "x", self.budget, [100, 50], 999)], total=False)
@@ -152,9 +176,13 @@ class ImportGC7Tests(BaseActivite):
             r = self.client.post(reverse("budget_import"), {"fichier": fh})
         self.assertContains(r, "Confirmer l'import")
         self.assertFalse(LigneBudgetaire.objects.exists())  # simulation seulement
+        fichier_temporaire = Path(self.client.session["gc7_fichier"])
+        self.assertTrue(fichier_temporaire.exists())
         r = self.client.post(reverse("budget_import"), {"action": "confirmer"}, follow=True)
         self.assertContains(r, "Import GC7 terminé")
         self.assertEqual(LigneBudgetaire.objects.count(), 1)
+        self.assertFalse(fichier_temporaire.exists())
+        self.assertNotIn("gc7_fichier", self.client.session)
 
     def test_rattachement_manuel_unique(self):
         self.importer()

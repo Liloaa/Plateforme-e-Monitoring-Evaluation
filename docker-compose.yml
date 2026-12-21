@@ -1,4 +1,4 @@
-# e-M&E avec Docker : base PostgreSQL + site web + traitement des tâches de fond.
+# e-M&E avec Docker : base PostgreSQL + site web + traitement des tâches de fond + sauvegarde quotidienne.
 #   1. cp .env.docker.exemple .env.docker   (puis modifier les mots de passe)
 #   2. docker compose up -d --build
 #   3. docker compose exec web python manage.py createsuperuser
@@ -57,6 +57,23 @@ services:
         condition: service_started
     volumes:
       - fichiers_deposes:/app/media
+
+  sauvegarde:
+    # Q15 : sauvegarde automatique quotidienne (base + pièces) dans le dossier « sauvegardes/auto » du PC.
+    image: postgres:16-alpine   # même pg_dump que la base, aucune image en plus
+    restart: unless-stopped
+    env_file: .env.docker
+    environment:
+      TZ: Indian/Antananarivo
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./sauvegardes:/sauvegardes
+      - fichiers_deposes:/media:ro
+      - ./docker/sauvegarde_auto.sh:/sauvegarde_auto.sh:ro
+    # « tr » retire les fins de ligne Windows qu'une copie sous Windows peut ajouter au script.
+    entrypoint: ["sh", "-c", "tr -d '\\r' < /sauvegarde_auto.sh > /tmp/sauvegarde.sh && exec sh /tmp/sauvegarde.sh"]
 
 volumes:
   donnees_postgres:

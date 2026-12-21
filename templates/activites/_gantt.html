@@ -1,7 +1,7 @@
 {# V2 : Gantt des étapes (activites/gantt.py). #}
 {% load l10n %}{% if gantt %}{% with c=gantt.couleurs %}
 <div class="card mt-4"><div class="card-header bg-white d-flex flex-wrap justify-content-between gap-2">
-  <strong>Gantt des étapes — prévu et réalisé</strong>
+  <strong id="gantt" tabindex="-1" class="section-activite">Gantt des étapes — prévu et réalisé</strong>
   <span class="small text-muted">
     <svg width="12" height="12" aria-hidden="true"><polygon points="6,0 12,6 6,12 0,6" fill="#fff" stroke="{{ c.bleu }}" stroke-width="2"/></svg> prévu ·
     <svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="{{ c.vert }}"/></svg> réalisé à temps ·

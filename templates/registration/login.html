@@ -1,27 +1,41 @@
 {% extends "base.html" %}
 {% block titre %}Connexion{% endblock %}
 {% block contenu %}
-<div class="row justify-content-center mt-5">
-  <div class="col-md-6 col-lg-4">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-1">Connexion à e-M&amp;E</h1>
-        <p class="text-muted small mb-4">Plateforme de suivi-évaluation de l'UCP · étape 1 sur 2</p>
+<div class="auth-layout">
+  <div class="auth-frame">
+    <div class="card auth-card">
+      <div class="card-body">
+        <p class="auth-step mb-1">Étape 1 sur 2</p>
+        <h1 class="mb-1">Connexion à e-M&amp;E</h1>
+        <p class="text-muted small mb-4">Plateforme de suivi-évaluation de l’UCP</p>
         {% for e in form.non_field_errors %}<div class="alert alert-danger small">{{ e }}</div>{% endfor %}
         <form method="post" novalidate>{% csrf_token %}
           <div class="mb-3">
             <label class="form-label" for="id_username">Identifiant</label>
-            <div class="form-text mt-0 mb-1">Votre prénom.nom, en minuscules et sans accents (ex. hery.rabe), reçu par e-mail.</div>
-            <input class="form-control" type="text" name="username" id="id_username" value="{{ form.username.value|default:'' }}" autocomplete="username" autofocus required>
+            <div id="aide-identifiant" class="form-text mt-0 mb-1">Utilisez le prénom.nom reçu par e-mail, en minuscules et sans accents.</div>
+            <input class="form-control{% if form.username.errors %} is-invalid{% endif %}" type="text" name="username" id="id_username" value="{{ form.username.value|default:'' }}" autocomplete="username" aria-describedby="aide-identifiant{% if form.username.errors %} erreur-identifiant{% endif %}" autofocus required>
+            {% if form.username.errors %}<div id="erreur-identifiant" class="invalid-feedback">{{ form.username.errors|join:" " }}</div>{% endif %}
           </div>
           <div class="mb-3">
             <label class="form-label" for="id_password">Mot de passe</label>
-            <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" required>
+            <div class="input-group">
+              <input class="form-control{% if form.password.errors %} is-invalid{% endif %}" type="password" name="password" id="id_password" autocomplete="current-password" {% if form.password.errors %}aria-describedby="erreur-mot-de-passe"{% endif %} required>
+              <button hidden type="button" id="visibilite-mdp" class="btn btn-outline-secondary"
+                      aria-controls="id_password" aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12Q6 5 12 5T22 12Q18 19 12 19T2 12Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                  <path id="oeil-barre" d="M3 3L21 21" visibility="hidden"/>
+                </svg>
+              </button>
+            </div>
+            {% if form.password.errors %}<div id="erreur-mot-de-passe" class="invalid-feedback d-block">{{ form.password.errors|join:" " }}</div>{% endif %}
           </div>
           <input type="hidden" name="next" value="{{ next }}">
           <button class="btn btn-primary w-100">Continuer</button>
         </form>
-        <div class="d-flex justify-content-between small mt-3">
+        <div class="d-flex flex-wrap justify-content-between gap-2 small mt-3">
           <a href="{% url 'mdp_oublie' %}">Mot de passe oublié ?</a>
           <a href="{% url 'demande_compte' %}">Demander un compte</a>
         </div>
@@ -31,4 +45,20 @@
     <p class="small text-muted text-center mt-3">Après le mot de passe, un code de votre application d'authentification vous sera demandé.</p>
   </div>
 </div>
+<script>
+(() => {
+  const champ = document.getElementById("id_password");
+  const bouton = document.getElementById("visibilite-mdp");
+  function afficher(visible) {
+    champ.type = visible ? "text" : "password";
+    bouton.title = visible ? "Masquer le mot de passe" : "Afficher le mot de passe";
+    bouton.setAttribute("aria-label", bouton.title);
+    document.getElementById("oeil-barre").setAttribute("visibility", visible ? "visible" : "hidden");
+  }
+  bouton.hidden = false;
+  bouton.addEventListener("click", () => afficher(champ.type === "password"));
+  champ.form.addEventListener("submit", () => afficher(false));
+  window.addEventListener("pagehide", () => afficher(false));
+})();
+</script>
 {% endblock %}

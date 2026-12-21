@@ -6,7 +6,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div>
     <h1 class="h3 mb-0">Suivi des recommandations</h1>
-    <p class="text-muted small mb-0">Remplace le Tableau de suivi et le Tableau de bord du fichier des recommandations. {% if not est_admin %}Vous voyez les recommandations dont vous êtes Lead ou auxquelles votre entité est liée.{% endif %}</p>
+    <p class="text-muted small mb-0">Les indicateurs, graphiques et échéances suivent les filtres sélectionnés.</p>
   </div>
   <div id="zone-exports" data-ajax-zone>{% include "_exports.html" with url_export="export_recommandations" %}</div>
   {% if est_admin %}<a class="btn btn-primary" href="{% url 'recommandation_nouvelle' %}">+ Nouvelle recommandation</a>{% endif %}
@@ -19,26 +19,31 @@
 </div>
 {% endif %}
 
-<form class="row g-2 mb-3 no-print" method="get" data-ajax>
-  <div class="col-md-3"><input class="form-control" name="q" value="{{ f.q }}" placeholder="Rechercher dans le texte" aria-label="Rechercher dans le texte"></div>
-  <div class="col-md-3">{% include "_filtre_multiple.html" with nom="axe" titre="Tous les axes" titre_court="Axes" options=axes choisis=f.axe %}</div>
-  <div class="col-md-2">{% include "_filtre_multiple.html" with nom="lead" titre="Tous les Leads" titre_court="Leads" options=leads choisis=f.lead %}</div>
-  <div class="col-md-2">{% include "_filtre_multiple.html" with nom="statut" titre="Tous les statuts" titre_court="Statuts" options=statuts choisis=f.statut %}</div>
-  <div class="col-md-2">{% include "_filtre_multiple.html" with nom="urgence" titre="Toutes urgences" titre_court="Urgences" options=urgences choisis=f.urgence %}</div>
-  <div class="col-12 d-flex gap-3 align-items-center">
+<form class="row g-2 mb-3 no-print filtres-reco" method="get" data-ajax>
+  <div class="col-sm-6 col-lg-4 col-xxl-2"><input class="form-control" type="search" name="q" value="{{ f.q }}" placeholder="Rechercher dans le texte" aria-label="Rechercher dans le texte"></div>
+  <div class="col-sm-6 col-lg-4 col-xxl-2">{% include "_filtre_multiple.html" with nom="axe" titre="Tous les axes" titre_court="Axes" options=axes choisis=f.axe %}</div>
+  <div class="col-sm-6 col-lg-4 col-xxl-2">{% include "_filtre_multiple.html" with nom="lead" titre="Tous les Leads" titre_court="Leads" options=leads choisis=f.lead %}</div>
+  <div class="col-sm-6 col-lg-4 col-xxl-2">{% include "_filtre_multiple.html" with nom="responsable" titre="Tous les responsables liés" titre_court="Responsables liés" options=responsables_lies choisis=f.responsable %}</div>
+  <div class="col-sm-6 col-lg-4 col-xxl-2">{% include "_filtre_multiple.html" with nom="statut" titre="Tous les statuts" titre_court="Statuts" options=statuts choisis=f.statut %}</div>
+  <div class="col-sm-6 col-lg-4 col-xxl-2">{% include "_filtre_multiple.html" with nom="urgence" titre="Toutes urgences" titre_court="Urgences" options=urgences choisis=f.urgence %}</div>
+  <div class="col-12 d-flex flex-wrap gap-3 align-items-center">
     <div class="form-check"><input class="form-check-input" type="checkbox" name="cloture" value="1" id="cl" {% if f.cloture %}checked{% endif %}><label class="form-check-label small" for="cl">Clôture proposée seulement</label></div>
-    <button class="btn btn-sm btn-outline-secondary ajax-masque">Filtrer</button><a class="small" href="?">Réinitialiser</a>
+    <button class="btn btn-sm btn-outline-secondary ajax-masque">Filtrer</button><a class="small" href="?">Effacer les filtres</a>
     <span class="small text-muted ms-auto ajax-etat" aria-live="polite"></span>
   </div>
 </form>
 
+<nav class="d-flex flex-wrap gap-2 mb-3 no-print" aria-label="Sections des recommandations">
+  <a class="btn btn-sm btn-outline-primary" href="#zone-liste">Voir la liste</a>
+  <a class="btn btn-sm btn-outline-primary" href="#zone-synthese">Voir la synthèse</a>
+</nav>
 <div id="zone-synthese" data-ajax-zone>
 {% if filtre_actif %}<p class="small text-muted mb-2">Chiffres, graphiques et frise calculés sur les {{ s.total }} recommandation{{ s.total|pluralize }} filtrée{{ s.total|pluralize }} (sur {{ total_general }}).</p>{% endif %}
 <div class="row g-3 mb-3">
-  <div class="col-6 col-lg-3"><a class="text-decoration-none" href="?"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Total</div><div class="valeur text-body">{{ s.total }}</div></div></div></a></div>
-  <div class="col-6 col-lg-3"><a class="text-decoration-none" href="?urgence=En+retard"><div class="card carte-chiffre h-100 border-danger"><div class="card-body py-2"><div class="small text-muted">En retard (échéance dépassée)</div><div class="valeur text-danger">{{ s.en_retard }}</div></div></div></a></div>
-  <div class="col-6 col-lg-3"><a class="text-decoration-none" href="?urgence=Urgent+%28%E2%89%A430j%29"><div class="card carte-chiffre h-100 border-warning"><div class="card-body py-2"><div class="small text-muted">Urgent (≤ 30 jours)</div><div class="valeur text-warning-emphasis">{{ s.urgent }}</div></div></div></a></div>
-  <div class="col-6 col-lg-3"><a class="text-decoration-none" href="?statut=R%C3%A9alis%C3%A9"><div class="card carte-chiffre h-100 border-success"><div class="card-body py-2"><div class="small text-muted">Réalisées</div><div class="valeur text-success">{{ s.realisees }}</div></div></div></a></div>
+  <div class="col-6 col-lg-3"><div class="card carte-chiffre h-100"><div class="card-body py-2"><div class="small text-muted">Total</div><div class="valeur text-body">{{ s.total }}</div></div></div></div>
+  <div class="col-6 col-lg-3"><a class="text-decoration-none" href="{% querystring urgence='En retard' %}"><div class="card carte-chiffre h-100 border-danger"><div class="card-body py-2"><div class="small text-muted">En retard (échéance dépassée)</div><div class="valeur text-danger">{{ s.en_retard }}</div></div></div></a></div>
+  <div class="col-6 col-lg-3"><a class="text-decoration-none" href="{% querystring urgence='Urgent (≤30j)' %}"><div class="card carte-chiffre h-100 border-warning"><div class="card-body py-2"><div class="small text-muted">Urgent (≤ 30 jours)</div><div class="valeur text-warning-emphasis">{{ s.urgent }}</div></div></div></a></div>
+  <div class="col-6 col-lg-3"><a class="text-decoration-none" href="{% querystring statut='Réalisé' %}"><div class="card carte-chiffre h-100 border-success"><div class="card-body py-2"><div class="small text-muted">Réalisées</div><div class="valeur text-success">{{ s.realisees }}</div></div></div></a></div>
 </div>
 
 <details class="mb-3" open>
@@ -59,26 +64,26 @@
 </div>
 
 <div id="zone-liste" data-ajax-zone>
-<p class="small text-muted mb-2">{{ lignes|length }} recommandation{{ lignes|length|pluralize }}</p>
-<div class="card"><div class="table-responsive">
-<table class="table table-hover align-middle mb-0">
+<h2 class="h6" aria-live="polite">Liste des recommandations · {{ lignes|length }} sur {{ total_general }}</h2>
+<div class="card"><div class="table-defilement table-defilement-page liste-reco" role="region" aria-label="Liste des recommandations" tabindex="0">
+<table class="table table-entetes-fixes table-hover align-middle mb-0">
   <thead class="table-light"><tr><th>N°</th><th>Axe · sous-thème</th><th>Lead</th><th>Échéance</th><th class="text-end">Jours</th><th>Urgence</th><th>Statut</th><th title="Sous-actions réalisées / total">Sous-actions</th><th>Dernier suivi</th></tr></thead>
   <tbody>
   {% for l in lignes %}
-    <tr style="cursor:pointer" onclick="location.href='{% url 'recommandation' l.r.pk %}'">
-      <td class="fw-semibold"><a href="{% url 'recommandation' l.r.pk %}">{{ l.r.numero }}</a></td>
-      <td class="small"><span class="text-muted">{{ l.r.axe }}</span><br>{{ l.r.sous_theme|truncatechars:80 }}
+    <tr style="cursor:pointer" onclick="if (!event.target.closest('a')) location.href=this.querySelector('a').href">
+      <td data-champ="N°" class="fw-semibold"><a href="{% url 'recommandation' l.r.pk %}{% querystring %}">{{ l.r.numero }}</a></td>
+      <td data-champ="Axe et sous-thème" class="small"><span class="text-muted">{{ l.r.axe }}</span><br><span title="{{ l.r.sous_theme }}">{{ l.r.sous_theme|truncatechars:80 }}</span>
         {% if l.proposition %}<br><span class="badge text-bg-warning">Clôture proposée</span>{% endif %}</td>
-      <td>{{ l.r.lead }}</td>
-      <td class="small text-nowrap">{{ l.r.date_indicative|date:"d/m/Y"|default:"—" }}<br><span class="text-muted">{{ l.r.echeance_texte|truncatechars:30 }}</span></td>
-      <td class="text-end {% if l.jours is not None and l.jours < 0 and l.r.statut != 'Réalisé' %}text-danger{% endif %}">{{ l.jours|default_if_none:"—" }}</td>
-      <td><span class="badge text-bg-{{ l.urgence|couleur_reco }} {% if l.urgence|couleur_reco == 'light' %}border{% endif %}">{{ l.urgence }}</span></td>
-      <td><span class="badge text-bg-{{ l.r.statut|couleur_reco }}">{{ l.r.statut }}</span></td>
-      <td class="small text-nowrap">{% if l.avancement.1 %}{{ l.avancement.0 }}/{{ l.avancement.1 }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
-      <td class="small text-muted text-nowrap">{{ l.dernier_suivi|date:"d/m/Y"|default:"—" }}</td>
+      <td data-champ="Lead">{{ l.r.lead }}</td>
+      <td data-champ="Échéance" class="small text-nowrap">{{ l.r.date_indicative|date:"d/m/Y"|default:"—" }}<br><span class="text-muted">{{ l.r.echeance_texte|truncatechars:30 }}</span></td>
+      <td data-champ="Jours" class="text-end {% if l.jours is not None and l.jours < 0 and l.r.statut != 'Réalisé' %}text-danger{% endif %}">{{ l.jours|default_if_none:"—" }}</td>
+      <td data-champ="Urgence"><span class="badge text-bg-{{ l.urgence|couleur_reco }} {% if l.urgence|couleur_reco == 'light' %}border{% endif %}">{{ l.urgence }}</span></td>
+      <td data-champ="Statut"><span class="badge text-bg-{{ l.r.statut|couleur_reco }}">{{ l.r.statut }}</span></td>
+      <td data-champ="Sous-actions" class="small text-nowrap">{% if l.avancement.1 %}{{ l.avancement.0 }}/{{ l.avancement.1 }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+      <td data-champ="Dernier suivi" class="small text-muted text-nowrap">{{ l.dernier_suivi|date:"d/m/Y"|default:"—" }}</td>
     </tr>
   {% empty %}
-    <tr><td colspan="9" class="text-center text-muted py-4">Aucune recommandation.</td></tr>
+    <tr><td colspan="9" class="text-center text-muted py-4">{% if filtre_actif %}Aucune recommandation pour cette sélection. <a href="{% url 'recommandations' %}">Effacer les filtres</a>{% else %}Aucune recommandation dans votre périmètre pour le moment.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>

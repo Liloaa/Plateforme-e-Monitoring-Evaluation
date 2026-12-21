@@ -108,6 +108,14 @@ class CalculsExcelTests(BaseActivite):
     def test_resultat_vide_n_est_pas_zero(self):
         self.assertIsNone(self.activite.taux_physique())
 
+    def test_contribution_au_module(self):
+        """Q4 : Pᵢ = (résultat / cible) × budget de l'activité / budget du module."""
+        self.assertIsNone(self.activite.contribution_module())
+        self.activite.resultat_realise = Decimal("13")
+        attendu = (Decimal("13") / self.activite.cible) * self.activite.budget_pluriannuel / self.activite.budget_module()
+        self.assertEqual(self.activite.contribution_module(), attendu)
+        self.assertEqual(self.activite.contribution_module(budget_module=0), None)
+
     def test_justification_obligatoire_sous_le_seuil(self):
         self.activite.resultat_realise = Decimal("20")
         self.assertTrue(services.justification_obligatoire(self.activite))
@@ -119,7 +127,10 @@ class SaisieRealisationTests(BaseActivite):
     def test_agmo_saisie_soumise_et_statut_recalcule(self):
         res = services.enregistrer_realisation(self.agmo, self.tache(6), date(2026, 1, 15),
                                                aujourd_hui=AUJOURD_HUI)
-        self.assertEqual(res["nouveau_statut"], StatutActivite.EN_COURS)
+        # RG8 : proposition en attente, statut officiel inchangé, statut proposé indiqué.
+        self.assertTrue(res["en_attente"])
+        self.assertEqual(res["nouveau_statut"], StatutActivite.NON_DEMARREE)
+        self.assertEqual(res["statut_propose"], StatutActivite.EN_COURS)
         self.assertEqual(self.activite.saisies.get().etat, EtatSaisie.SOUMISE)
 
     def test_responsable_saisie_validee_directement(self):

@@ -43,7 +43,7 @@ class PublicTests(BaseActivite):
     def test_reglage_dans_les_parametres(self):
         admin = Utilisateur.objects.create_user("adm", "adm@x.mg", "motdepasse123", est_admin_eme=True, doit_changer_mdp=False)
         self.client.force_login(admin)
-        self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "100", "delai_attente": "7", "vue_publique": "on"})
+        self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "100", "delai_attente": "7", "objectif_absorption": "80", "vue_publique": "on"})
         self.assertEqual(Parametre.lire(self.prog, Parametre.VUE_PUBLIQUE), "1")
-        self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "100", "delai_attente": "7"})
+        self.client.post(reverse("parametrage_parametres"), {"seuil_ecarts": "100", "delai_attente": "7", "objectif_absorption": "80"})
         self.assertEqual(Parametre.lire(self.prog, Parametre.VUE_PUBLIQUE), "0")
