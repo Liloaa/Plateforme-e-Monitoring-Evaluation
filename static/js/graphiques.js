@@ -5,6 +5,13 @@
  * Couleurs : palette catégorielle validée, toujours dans le même ordre. */
 (function () {
   const PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"];
+  /* Libellés qui ont un sens : toujours la même couleur, celle du code couleur officiel (en retard = rouge…). */
+  const SENS = { "En retard": "#FF0000", "Urgent (≤30j)": "#FFC000", "À venir": "#0070C0", "Réalisé": "#00B050",
+                 "Réalisé (sans urgence)": "#00B050", "En cours": "#0070C0", "Non démarré": "#94A3B8" };
+  const couleurs = (libelles) => {
+    const toutes = libelles.every(l => SENS[l]);
+    return libelles.map((l, i) => (toutes ? SENS[l] : PALETTE[i]));
+  };
   const TEXTE = "#191919", SECONDAIRE = "#666666";
   const nombre = (v, unite) => (unite === "USD"
     ? v.toLocaleString("fr-FR", { maximumFractionDigits: 0 }) + " USD"
@@ -48,11 +55,11 @@
     if (el.length <= 5) {
       return new Chart(canvas, {
         type: "doughnut",
-        data: { labels: el.map(x => x.l), datasets: [{ data: el.map(x => x.v), backgroundColor: PALETTE.slice(0, el.length), borderColor: "#fff", borderWidth: 2 }] },
+        data: { labels: el.map(x => x.l), datasets: [{ data: el.map(x => x.v), backgroundColor: couleurs(el.map(x => x.l)), borderColor: "#fff", borderWidth: 2 }] },
         options: { maintainAspectRatio: false, cutout: "50%",
           plugins: { legend: { position: "right", labels: { boxWidth: 12, color: TEXTE,
                        generateLabels: ch => ch.data.labels.map((l, i) => ({ text: `${l} — ${nombre(ch.data.datasets[0].data[i], unite)}`,
-                         fillStyle: PALETTE[i], strokeStyle: PALETTE[i], index: i })) } },
+                         fillStyle: couleurs(ch.data.labels)[i], strokeStyle: couleurs(ch.data.labels)[i], index: i })) } },
                      tooltip: { callbacks: { label: infobulle } } } },
         plugins: [etiquettesParts],
       });

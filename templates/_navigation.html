@@ -71,7 +71,7 @@
       <div class="small text-muted">
         {% if user.is_superuser or user.est_admin_eme %}<span>Administrateur</span>{% endif %}
         {% if user.est_agmo %}<span>AgMo {{ user.entite }}</span>{% endif %}
-        {% if user.est_responsable_ucp %}<span>Responsable UCP {{ user.responsable }}</span>{% endif %}
+        {% if user.est_responsable_ucp %}<span>Responsable UCP{% if user.responsable %} {{ user.responsable }}{% endif %}</span>{% endif %}
       </div>
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Déconnexion</button></form>
     </div>
