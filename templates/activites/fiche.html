@@ -29,7 +29,7 @@
 {% if saisies_renvoyees %}
 <div class="alert alert-danger">
   <strong>{{ saisies_renvoyees|length }} saisie{{ saisies_renvoyees|length|pluralize }} renvoyée{{ saisies_renvoyees|length|pluralize }} par le Responsable UCP.</strong>
-  La valeur précédente a été rétablie ; corrigez puis enregistrez à nouveau.
+  La valeur officielle n'a pas changé ; corrigez puis soumettez à nouveau.
   <ul class="mb-0 mt-1 small">
     {% for s, libelle in saisies_renvoyees %}
       <li><strong>{{ libelle }}</strong> : « {{ s.nouvelle_valeur|valeur_saisie:s.champ }} » — {{ s.valideur }} le {{ s.date_decision|date:"d/m/Y" }} : <em>{{ s.commentaire_valideur }}</em></li>
