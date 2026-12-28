@@ -222,7 +222,7 @@ def _rattacher(ligne_code, budget, programme, deja_pris):
     return None, ""
 
 
-def importer_gc7(chemin, programme=None, auteur=None, simuler=False):
+def importer_gc7(chemin, programme=None, auteur=None, simuler=False, nom_fichier=None):
     """Import du Suivi budgétaire GC7 (feuille CUMUL), tout ou rien.
 
     - Crée les périodes nouvelles (A4…) à partir des en-têtes.
@@ -244,7 +244,7 @@ def importer_gc7(chemin, programme=None, auteur=None, simuler=False):
         if not (programme.date_debut <= debut and fin <= programme.date_fin):
             avertissements.append(f"La période {code} ({libelle}) déborde du programme {programme.code}.")
     rapport = {
-        "fichier": lecteur.nom, "periodes": [p[0] for p in lecteur.periodes], "periodes_creees": [],
+        "fichier": nom_fichier or lecteur.nom, "periodes": [p[0] for p in lecteur.periodes], "periodes_creees": [],
         "lignes": len(lignes), "lignes_creees": 0, "montants_modifies": 0, "corrections_remplacees": [],
         "rattachements": [], "sans_activite": [], "activites_sans_ligne": [], "ecarts_budget": [],
         "total_budget": str(sum((d["budget"] for d in lignes), Decimal("0"))),
@@ -305,7 +305,7 @@ def importer_gc7(chemin, programme=None, auteur=None, simuler=False):
                 .values_list("code_tom2pro", flat=True))
             if simuler:
                 raise Simulation
-            _enregistrer_rapport("gc7", chemin, programme, auteur, len(lignes), rapport)
+            _enregistrer_rapport("gc7", nom_fichier or chemin, programme, auteur, len(lignes), rapport)
     except Simulation:
         rapport["simulation"] = True
     return rapport

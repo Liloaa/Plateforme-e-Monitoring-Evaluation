@@ -79,6 +79,13 @@ class ConnexionDeuxEtapesTests(TestCase):
         self.u.refresh_from_db()
         self.assertTrue(self.u.double_auth_active)
 
+    def test_nouvelle_session_ouvre_le_tableau_de_bord(self):
+        r = self.client.post(reverse("login"), {
+            "username": "rakoto", "password": MDP, "next": reverse("tableau_taches"),
+        })
+        self.assertRedirects(r, reverse("accueil"), fetch_redirect_response=False)
+        self.assertTrue(self.client.session["navigation_id"])
+
     def test_connexion_suivante_avec_code(self):
         self.u.totp_secret = pyotp.random_base32()
         self.u.save()
@@ -89,6 +96,7 @@ class ConnexionDeuxEtapesTests(TestCase):
         self.assertContains(r, "Code incorrect")
         r = self.client.post(reverse("double_auth"), {"code": code_actuel(self.u)})
         self.assertRedirects(r, reverse("accueil"), fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(reverse("accueil")), reverse("tableau_de_bord"))
         self.assertEqual(self.client.get(reverse("tableau_de_bord")).status_code, 200)
 
     def test_code_de_secours_a_usage_unique(self):

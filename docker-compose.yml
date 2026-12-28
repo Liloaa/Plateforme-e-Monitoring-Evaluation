@@ -2,7 +2,9 @@
 #   1. cp .env.docker.exemple .env.docker   (puis modifier les mots de passe)
 #   2. docker compose up -d --build
 #   3. docker compose exec web python manage.py createsuperuser
-#   4. ouvrir http://localhost:8000
+#   4. ouvrir https://eme.localhost
+# HTTPS : le service « https » (nginx) reçoit les ports 443 et 8000 et transmet à « web ».
+#   Il a besoin du dossier .tls (créé par docker/https-local.ps1, jamais envoyé sur GitHub).
 services:
   db:
     image: postgres:16-alpine
@@ -30,8 +32,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "${EME_PORT:-8000}:8000"
+    # Pas de port ouvert sur le PC : seul le service « https » parle à « web » (réseau interne Docker).
+    expose:
+      - "8000"
     volumes:
       - fichiers_deposes:/app/media
       - ./donnees_test:/app/donnees_test:ro
@@ -57,6 +60,18 @@ services:
         condition: service_started
     volumes:
       - fichiers_deposes:/app/media
+
+  https:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "127.0.0.1:443:443"     # https://eme.localhost
+      - "127.0.0.1:8000:8000"   # ancienne adresse http://localhost:8000 : redirigée vers https
+    volumes:
+      - ./docker/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./.tls:/etc/nginx/tls:ro
 
   sauvegarde:
     # Q15 : sauvegarde automatique quotidienne (base + pièces) dans le dossier « sauvegardes/auto » du PC.

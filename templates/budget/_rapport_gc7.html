@@ -1,0 +1,12 @@
+{% load eme %}
+    <ul class="small mb-3">
+      <li>Périodes : <strong>{{ rapport.periodes|join:", " }}</strong>{% if rapport.periodes_creees %} — nouvelles : {{ rapport.periodes_creees|join:", " }}{% endif %}</li>
+      <li>{{ rapport.lignes }} lignes ({{ rapport.lignes_creees }} nouvelles), {{ rapport.montants_modifies }} montant(s) modifié(s)</li>
+      <li>Total budget : {{ rapport.total_budget|montant }} USD — total réalisé : {{ rapport.total_cumul|montant }} USD</li>
+    </ul>
+    {% for x in rapport.corrections_remplacees %}{% if forloop.first %}<div class="alert alert-warning py-2 small"><strong>Corrections manuelles {% if controle %}qui seront remplacées{% else %}remplacées{% endif %} :</strong><ul class="mb-0">{% endif %}<li>{{ x }}</li>{% if forloop.last %}</ul></div>{% endif %}{% endfor %}
+    {% for x in rapport.rattachements %}{% if forloop.first %}<div class="small mb-2"><strong>Rattachements automatiques :</strong><ul class="mb-0">{% endif %}<li>{{ x }}</li>{% if forloop.last %}</ul></div>{% endif %}{% endfor %}
+    {% for x in rapport.avertissements %}{% if forloop.first %}<div class="small mb-2 text-warning-emphasis"><strong>Avertissements :</strong><ul class="mb-0">{% endif %}<li>{{ x }}</li>{% if forloop.last %}</ul></div>{% endif %}{% endfor %}
+    {% for x in rapport.ecarts_budget %}{% if forloop.first %}<div class="small mb-2 text-warning-emphasis"><strong>Budgets différents de l'activité :</strong><ul class="mb-0">{% endif %}<li>{{ x }}</li>{% if forloop.last %}</ul></div>{% endif %}{% endfor %}
+    {% if rapport.sans_activite %}<div class="small mb-2 text-warning-emphasis"><strong>Lignes avec montants mais sans activité :</strong> {{ rapport.sans_activite|join:", " }}</div>{% endif %}
+    {% if rapport.activites_sans_ligne %}<div class="small mb-2 text-warning-emphasis"><strong>Activités sans ligne GC7 :</strong> {{ rapport.activites_sans_ligne|join:", " }}</div>{% endif %}

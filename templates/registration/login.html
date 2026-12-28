@@ -32,7 +32,6 @@
             </div>
             {% if form.password.errors %}<div id="erreur-mot-de-passe" class="invalid-feedback d-block">{{ form.password.errors|join:" " }}</div>{% endif %}
           </div>
-          <input type="hidden" name="next" value="{{ next }}">
           <button class="btn btn-primary w-100">Continuer</button>
         </form>
         <div class="d-flex flex-wrap justify-content-between gap-2 small mt-3">

@@ -42,12 +42,30 @@ def _import_rma(t):
     return rapport
 
 
+def _gc7(t):
+    from referentiels.models import Programme
+    from .services import importer_gc7
+
+    params = t.parametres
+    programme = Programme.objects.get(pk=params["programme"])
+    simulation = t.type == TacheFond.CONTROLE_GC7
+    rapport = importer_gc7(params["chemin"], programme=programme, auteur=t.cree_par,
+                           simuler=simulation, nom_fichier=params["nom"])
+    if not simulation or rapport["erreurs"]:
+        try:
+            Path(params["chemin"]).unlink(missing_ok=True)
+        except OSError:
+            rapport["avertissements"].append("La copie temporaire du fichier reste à supprimer.")
+    return rapport
+
+
 def _alertes(t):
     from alertes.services import envoyer_alertes
     return envoyer_alertes(forcer=t.parametres.get("forcer", False))
 
 
-FONCTIONS = {TacheFond.CONTROLE_RMA: _controle_rma, TacheFond.IMPORT_RMA: _import_rma, TacheFond.ALERTES: _alertes}
+FONCTIONS = {TacheFond.CONTROLE_GC7: _gc7, TacheFond.IMPORT_GC7: _gc7,
+             TacheFond.CONTROLE_RMA: _controle_rma, TacheFond.IMPORT_RMA: _import_rma, TacheFond.ALERTES: _alertes}
 
 
 def executer(tache):
@@ -58,7 +76,7 @@ def executer(tache):
     tache.refresh_from_db()
     try:
         tache.rapport = _json(FONCTIONS[tache.type](tache))
-        tache.etat = TacheFond.ECHEC if tache.rapport.get("erreurs") and tache.type == TacheFond.IMPORT_RMA else TacheFond.TERMINEE
+        tache.etat = TacheFond.ECHEC if tache.rapport.get("erreurs") and tache.type in TacheFond.IMPORTS.values() else TacheFond.TERMINEE
     except Exception as e:
         tache.etat = TacheFond.ECHEC
         tache.message = f"{e.__class__.__name__} : {e}"

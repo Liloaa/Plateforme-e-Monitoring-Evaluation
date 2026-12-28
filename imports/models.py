@@ -28,7 +28,10 @@ class TacheFond(models.Model):
     """Travail long exécuté hors de la page web par `python manage.py executer_taches`
     (import RMA, alertes du lundi). Remplace Celery : rien d'autre à installer, Windows compris."""
     CONTROLE_RMA, IMPORT_RMA, ALERTES = "controle_rma", "import_rma", "alertes"
-    TYPES = [(CONTROLE_RMA, "Contrôle d'un fichier RMA"), (IMPORT_RMA, "Import RMA"), (ALERTES, "Alertes du lundi")]
+    CONTROLE_GC7, IMPORT_GC7 = "controle_gc7", "import_gc7"
+    IMPORTS = {CONTROLE_RMA: IMPORT_RMA, CONTROLE_GC7: IMPORT_GC7}
+    TYPES = [(CONTROLE_GC7, "Contrôle d'un fichier GC7"), (IMPORT_GC7, "Import GC7"),
+             (CONTROLE_RMA, "Contrôle d'un fichier RMA"), (IMPORT_RMA, "Import RMA"), (ALERTES, "Alertes du lundi")]
     EN_ATTENTE, EN_COURS, TERMINEE, ECHEC = "en_attente", "en_cours", "terminee", "echec"
     ETATS = [(EN_ATTENTE, "En attente"), (EN_COURS, "En cours"), (TERMINEE, "Terminée"), (ECHEC, "Échec")]
     type = models.CharField(max_length=20, choices=TYPES)

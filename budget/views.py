@@ -12,9 +12,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from activites.models import Activite
 from activites.services import est_admin
-from imports.lecteurs import FormatInvalide
-from imports.models import Import
-from imports.services import ImportRefuse, importer_gc7
+from imports import taches
+from imports.models import Import, TacheFond
 from referentiels.models import Programme
 
 from . import services
@@ -148,51 +147,31 @@ def importer(request):
         raise PermissionDenied("Réservé à l'administrateur.")
     programme, _ = _programme(request)
     dossier = Path(settings.MEDIA_ROOT) / "imports"
-    rapport, form = None, ImportForm()
-    if request.method == "POST" and request.POST.get("action") == "confirmer":
-        chemin = request.session.get("gc7_fichier")
-        if not chemin or not Path(chemin).exists():
-            messages.error(request, "Fichier expiré : déposez-le à nouveau.")
-            return redirect("budget_import")
-        try:
-            rapport = importer_gc7(chemin, programme=programme, auteur=request.user)
-        except (FormatInvalide, ImportRefuse) as e:
-            messages.error(request, str(e))
-            return redirect("budget_import")
-        Path(chemin).unlink(missing_ok=True)
-        request.session.pop("gc7_fichier", None)
-        nom = request.session.pop("gc7_nom", "")
-        if nom and not rapport["erreurs"]:
-            Import.objects.filter(type="gc7").order_by("-date").filter(pk__in=Import.objects.filter(type="gc7")
-                                                                       .order_by("-date").values("pk")[:1]).update(nom_fichier=nom[:255])
-        if rapport["erreurs"]:
-            messages.error(request, "Import annulé : le fichier contient des erreurs.")
-        else:
-            messages.success(request, f"Import GC7 terminé : {rapport['lignes']} lignes, "
-                                      f"{rapport['montants_modifies']} montant(s) modifié(s).")
-            return redirect("budget")
-    elif request.method == "POST":
+    form = ImportForm()
+    if request.method == "POST":
         form = ImportForm(request.POST, request.FILES)
         if form.is_valid():
             f = form.cleaned_data["fichier"]
             ext = Path(f.name).suffix.lower()
-            if ext not in (".xls", ".xlsx"):
+            if not programme:
+                form.add_error("fichier", "Créez un programme avant de lancer le contrôle.")
+            elif ext not in (".xls", ".xlsx"):
                 form.add_error("fichier", "Format attendu : .xls ou .xlsx.")
             else:
-                dossier.mkdir(parents=True, exist_ok=True)
                 chemin = dossier / f"gc7-{uuid.uuid4().hex}{ext}"
-                with open(chemin, "wb") as out:
-                    for morceau in f.chunks():
-                        out.write(morceau)
                 try:
-                    rapport = importer_gc7(chemin, programme=programme, auteur=request.user, simuler=True)
-                    rapport["nom_depose"] = f.name
-                    request.session["gc7_fichier"] = str(chemin)
-                    request.session["gc7_nom"] = f.name
-                except (FormatInvalide, ImportRefuse) as e:
-                    chemin.unlink(missing_ok=True)
-                    form.add_error("fichier", str(e))
+                    dossier.mkdir(parents=True, exist_ok=True)
+                    with chemin.open("wb") as out:
+                        for morceau in f.chunks():
+                            out.write(morceau)
+                except OSError:
+                    form.add_error("fichier", "Dépôt impossible. Vérifiez les droits et l’espace disponible.")
+                else:
+                    t = taches.creer(TacheFond.CONTROLE_GC7, request.user, chemin=str(chemin),
+                                     nom=f.name, programme=programme.pk)
+                    return redirect("tache", pk=t.pk)
     return render(request, "budget/import.html", {
-        "form": form, "rapport": rapport, "programme": programme,
+        "form": form, "programme": programme, "actif": taches.executeur_actif(),
+        "recentes": TacheFond.objects.filter(type__in=[TacheFond.CONTROLE_GC7, TacheFond.IMPORT_GC7])[:8],
         "historique": Import.objects.filter(type="gc7").select_related("auteur").order_by("-date")[:10],
     })

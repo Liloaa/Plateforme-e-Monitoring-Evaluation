@@ -174,15 +174,42 @@ class ImportGC7Tests(BaseActivite):
         f = fichier_gc7([(self.code, "x", self.budget, [5, 5], 10)], total=False)
         with open(f, "rb") as fh:
             r = self.client.post(reverse("budget_import"), {"fichier": fh})
-        self.assertContains(r, "Confirmer l'import")
-        self.assertFalse(LigneBudgetaire.objects.exists())  # simulation seulement
-        fichier_temporaire = Path(self.client.session["gc7_fichier"])
+        from imports import taches
+        from imports.models import Import, TacheFond
+        controle = TacheFond.objects.get(type=TacheFond.CONTROLE_GC7)
+        self.assertRedirects(r, reverse("tache", args=[controle.pk]))
+        self.assertContains(self.client.get(reverse("budget_import")), "fichier GC7", html=False)
+        self.assertFalse(LigneBudgetaire.objects.exists())
+        taches.executer(controle)
+        self.assertContains(self.client.get(r.url), "Confirmer l'import")
+        self.assertFalse(LigneBudgetaire.objects.exists())
+        fichier_temporaire = Path(controle.parametres["chemin"])
         self.assertTrue(fichier_temporaire.exists())
-        r = self.client.post(reverse("budget_import"), {"action": "confirmer"}, follow=True)
-        self.assertContains(r, "Import GC7 terminé")
+        url = reverse("tache_confirmer", args=[controle.pk])
+        r = self.client.post(url)
+        self.client.post(url)
+        suite = TacheFond.objects.get(type=TacheFond.IMPORT_GC7)
+        self.assertRedirects(r, reverse("tache", args=[suite.pk]))
+        self.assertFalse(LigneBudgetaire.objects.exists())
+        taches.executer(suite)
+        self.assertContains(self.client.get(r.url), "Voir le budget GC7")
         self.assertEqual(LigneBudgetaire.objects.count(), 1)
+        self.assertEqual(Import.objects.get(type="gc7").nom_fichier, Path(f).name)
         self.assertFalse(fichier_temporaire.exists())
-        self.assertNotIn("gc7_fichier", self.client.session)
+
+    def test_controle_gc7_en_echec_non_confirmable(self):
+        from imports import taches
+        from imports.models import TacheFond
+        self.client.force_login(self.admin)
+        t = taches.creer(TacheFond.CONTROLE_GC7, self.admin, programme=self.activite.programme_id,
+                         nom="absent.xls", chemin="/absent/gc7.xls")
+        taches.executer(t)
+        self.assertEqual(t.etat, TacheFond.ECHEC)
+        page = self.client.get(reverse("tache", args=[t.pk]))
+        self.assertNotContains(page, "Contrôle réussi")
+        self.assertNotContains(page, "Confirmer l'import")
+        self.client.post(reverse("tache_confirmer", args=[t.pk]))
+        self.assertFalse(TacheFond.objects.filter(type=TacheFond.IMPORT_GC7).exists())
 
     def test_rattachement_manuel_unique(self):
         self.importer()

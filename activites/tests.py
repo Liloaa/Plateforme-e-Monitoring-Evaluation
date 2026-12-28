@@ -148,7 +148,7 @@ class SaisieRealisationTests(BaseActivite):
 
     def test_recul_signale(self):
         services.enregistrer_realisation(self.resp, self.tache(7), date(2026, 1, 15), aujourd_hui=AUJOURD_HUI)
-        res = services.enregistrer_realisation(self.resp, self.tache(2), date(2026, 2, 1), aujourd_hui=AUJOURD_HUI)
+        res = services.enregistrer_realisation(self.resp, self.tache(7), None, aujourd_hui=AUJOURD_HUI)
         self.assertTrue(res["recul"])
 
 

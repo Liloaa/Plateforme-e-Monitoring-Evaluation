@@ -217,13 +217,40 @@ def propositions(activite):
     return out
 
 
+def erreurs_chronologie(activite, dates, props=None):
+    """Comparer les dates modifiées aux autres étapes renseignées, même non consécutives."""
+    if not dates:
+        return {}
+    props = props or {}
+    lignes = []
+    for t in activite.taches.select_related("etape").order_by("etape__ordre"):
+        d = dates.get(t.pk, props.get((t.pk, "date_realisation"), t.date_realisation))
+        if d:
+            lignes.append((t, d))
+    erreurs = {}
+    for i, (avant, debut) in enumerate(lignes):
+        for apres, fin in lignes[i + 1:]:
+            if debut <= fin or (avant.pk not in dates and apres.pk not in dates):
+                continue
+            if avant.pk in dates:
+                code = avant.etape.code
+                message = f"La date réalisée doit être au plus tard le {fin:%d/%m/%Y} (étape {apres.etape.code})."
+            else:
+                code = apres.etape.code
+                message = f"La date réalisée doit être au plus tôt le {debut:%d/%m/%Y} (étape {avant.etape.code})."
+            erreurs.setdefault(code, []).append(message)
+    return erreurs
+
+
 @transaction.atomic
 def enregistrer_taches(user, activite, changements, aujourd_hui=None):
     """changements : liste de (tache, {champ: nouvelle valeur}).
     Contrôle tout, puis enregistre tout (ou rien), crée les saisies et recalcule le statut."""
     if not peut_saisir(user, activite):
         raise PermissionDenied("Activité hors de votre périmètre.")
-    erreurs = {}
+    directe = peut_valider(user, activite)
+    dates = {t.pk: v["date_realisation"] for t, v in changements if "date_realisation" in v}
+    erreurs = erreurs_chronologie(activite, dates, None if directe else propositions(activite))
     for tache, valeurs in changements:
         try:
             if "date_prevue" in valeurs:
@@ -237,7 +264,6 @@ def enregistrer_taches(user, activite, changements, aujourd_hui=None):
             erreurs[tache.etape.code] = e.messages
     if erreurs:
         raise ValidationError(erreurs)
-    directe = peut_valider(user, activite)
     for tache, valeurs in changements:
         for champ, nouvelle in valeurs.items():
             _creer_saisie(user, activite, champ, getattr(tache, champ), nouvelle, tache=tache)
@@ -533,6 +559,10 @@ def valider(user, saisie):
     elif saisie.tache_id:
         # RG8 : la proposition de l'AgMo devient la valeur officielle, puis statut et délai sont recalculés.
         tache = saisie.tache
+        if saisie.champ == "date_realisation":
+            erreurs = erreurs_chronologie(activite, {tache.pk: valeur})
+            if erreurs:
+                raise ValidationError([f"{code} : {m}" for code, msgs in erreurs.items() for m in msgs])
         setattr(tache, saisie.champ, valeur)
         tache.save(update_fields=[saisie.champ])
         recalculer(activite)

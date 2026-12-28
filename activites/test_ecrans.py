@@ -73,14 +73,23 @@ class EcransTests(BaseActivite):
         self.activite.refresh_from_db()
         self.assertEqual(self.activite.statut, "Non démarrée")
 
+    def test_f4_apres_f6_refusee_meme_si_f5_vide(self):
+        self.dater(6, date(2025, 3, 31))
+        for extra in ({}, {"confirmer_recul": "1"}):
+            r = self.post_taches({4: {"date_realisation": date.today()}}, extra)
+            self.assertContains(r, "F4 : La date réalisée doit être au plus tard le 31/03/2025 (étape F6)")
+            self.assertNotContains(r, "Je confirme ce recul")
+            self.assertFalse(self.activite.saisies.exists())
+
     def test_recul_demande_confirmation(self):
         self.client.force_login(self.resp)  # saisies directes : le statut change tout de suite
         self.post_taches({7: {"date_realisation": date(2026, 1, 10)}})
-        r = self.post_taches({2: {"date_realisation": date(2026, 2, 10)}})
+        modifs = {7: {"date_realisation": ""}, 2: {"date_realisation": date(2026, 2, 10)}}
+        r = self.post_taches(modifs)
         self.assertContains(r, "Je confirme ce recul de statut")
         self.activite.refresh_from_db()
         self.assertEqual(self.activite.statut, "Terminée")
-        self.post_taches({2: {"date_realisation": date(2026, 2, 10)}}, {"confirmer_recul": "1"})
+        self.post_taches(modifs, {"confirmer_recul": "1"})
         self.activite.refresh_from_db()
         self.assertEqual(self.activite.statut, "Initiée")
 

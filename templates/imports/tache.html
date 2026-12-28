@@ -20,23 +20,29 @@
   <div class="alert alert-danger"><strong>Échec :</strong> {{ t.message }}</div>
 {% endif %}
 
-{% if t.type != "alertes" and r and not t.active %}
+{% if t.type != "alertes" and r and not t.active and not r.trace %}
 <div class="card mb-3"><div class="card-body">
   {% if r.erreurs %}
-    <div class="alert alert-danger"><strong>{{ r.erreurs|length }} erreur{{ r.erreurs|length|pluralize }} : rien n'a été importé.</strong> Corrigez le fichier (ou ajoutez un alias dans Paramétrage › Alias de lieux), puis recommencez.</div>
+    <div class="alert alert-danger"><strong>{{ r.erreurs|length }} erreur{{ r.erreurs|length|pluralize }} : rien n'a été importé.</strong> Corrigez le fichier{% if t.type == "controle_rma" or t.type == "import_rma" %} (ou ajoutez un alias dans Paramétrage › Alias de lieux){% endif %}, puis recommencez.</div>
     <ul class="small">{% for e in r.erreurs %}<li>{{ e.feuille }} ligne {{ e.ligne }} : {{ e.message }}</li>{% endfor %}</ul>
   {% else %}
-    <p class="mb-2">{% if t.type == "controle_rma" %}<strong>Contrôle réussi</strong> — rien n'est encore changé.{% else %}<strong>Import terminé.</strong>{% endif %}</p>
+    <p class="mb-2">{% if controle %}<strong>Contrôle réussi</strong> — le contrôle n’a modifié aucune donnée.{% else %}<strong>Import terminé.</strong>{% endif %}</p>
+    {% if t.type == "controle_gc7" or t.type == "import_gc7" %}
+      {% include "budget/_rapport_gc7.html" with rapport=r %}
+    {% else %}
     <ul class="small">
       {% for niveau, n in r.lignes.items %}<li>{% if niveau == "csb" %}Formations sanitaires{% else %}Communautaire{% endif %} : {{ n }} lignes</li>{% endfor %}
       {% for niveau, ps in r.periodes.items %}<li>Mois ({% if niveau == "csb" %}FS{% else %}communautaire{% endif %}) : {{ ps|first }} à {{ ps|last }} ({{ ps|length }} mois) — ils remplacent les mêmes mois déjà dans e-M&amp;E</li>{% endfor %}
       {% if r.communes_non_reconnues %}<li>{{ r.communes_non_reconnues }} commune(s) non reconnue(s) (sans effet sur régions et districts)</li>{% endif %}
     </ul>
     {% if r.avertissement %}<div class="alert alert-warning small py-2"><strong>{{ r.avertissement }}</strong><ul class="mb-0">{% for x in r.lignes_ignorees %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+    {% endif %}
     {% if peut_confirmer %}
       <form method="post" action="{% url 'tache_confirmer' t.pk %}{% querystring %}" class="text-end">{% csrf_token %}
         <button class="btn btn-primary">Confirmer l'import</button></form>
     {% elif suite %}<p class="small">Import lancé : <a href="{% url 'tache' suite.pk %}{% querystring %}">tâche n°{{ suite.pk }}</a>.</p>
+    {% elif controle %}<p class="alert alert-warning">Le fichier n’est plus disponible. Déposez-le à nouveau pour relancer le contrôle.</p>
+    {% elif t.type == "import_gc7" %}<a class="btn btn-outline-primary" href="{% url 'budget' %}?programme={{ t.parametres.programme }}">Voir le budget GC7</a>
     {% elif t.type == "import_rma" %}<a class="btn btn-outline-primary" href="{% url 'rma' %}">Voir les RMA</a>{% endif %}
   {% endif %}
 </div></div>

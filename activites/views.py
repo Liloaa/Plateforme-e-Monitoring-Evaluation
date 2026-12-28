@@ -22,7 +22,7 @@ from .models import Activite
 
 @login_required
 def accueil(request):
-    return redirect("mes_activites")
+    return redirect("tableau_de_bord")
 
 
 def filtrer_activites(request, base):
@@ -144,7 +144,12 @@ def fiche_activite(request, code):
                 t.id: v["date_realisation"] for t, v in changements if "date_realisation" in v
             }
             futur = services.simuler_statut(activite, nouvelles_dates)
-            if services.statut_recule(activite.statut, futur) and not request.POST.get("confirmer_recul"):
+            erreurs = services.erreurs_chronologie(activite, nouvelles_dates, props)
+            if erreurs:
+                for code_etape, msgs in erreurs.items():
+                    for m in msgs:
+                        messages.error(request, f"{code_etape} : {m}")
+            elif services.statut_recule(activite.statut, futur) and not request.POST.get("confirmer_recul"):
                 confirmation_recul = futur  # UC09 A4 : demander une confirmation
             else:
                 try:

@@ -89,20 +89,35 @@
     const administration = sidebar.querySelector(".app-menu-details");
     const desktop = window.matchMedia("(min-width: 992px)");
     const key = "eme.navigation.{{ user.pk|escapejs }}";
+    const loginId = "{{ request.session.navigation_id|escapejs }}";
     let state;
 
     try {
       state = JSON.parse(sessionStorage.getItem(key)) || {};
+      if (state.loginId !== loginId) state = { loginId };
     } catch {
-      return;
+      state = { loginId };
     }
 
     if (administration && typeof state.adminOpen === "boolean") {
-      administration.open = state.adminOpen;
+      administration.open = administration.open || state.adminOpen;
     }
     if (desktop.matches && Number.isFinite(state.scrollTop)) {
       sidebar.scrollTop = state.scrollTop;
     }
+
+    const activeLink = sidebar.querySelector('a[aria-current="page"]');
+    function showActiveLink() {
+      if (!desktop.matches || !activeLink) return;
+      const menu = sidebar.getBoundingClientRect();
+      const link = activeLink.getBoundingClientRect();
+      if (link.top < menu.top || link.bottom > menu.bottom) {
+        // Recentrer uniquement le menu si le lien actif est hors du cadre.
+        sidebar.scrollTop += (link.top + link.bottom - menu.top - menu.bottom) / 2;
+      }
+    }
+    showActiveLink();
+    window.addEventListener("pageshow", showActiveLink);
 
     function saveNavigation() {
       if (desktop.matches) state.scrollTop = sidebar.scrollTop;

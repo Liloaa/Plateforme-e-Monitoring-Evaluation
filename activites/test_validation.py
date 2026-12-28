@@ -22,6 +22,19 @@ class ValidationServiceTests(BaseActivite):
         self.assertEqual(services.saisies_a_valider(self.resp).count(), 1)
         self.assertEqual(services.saisies_a_valider(self.agmo).count(), 0)
 
+    def test_dates_proposees_et_egalite(self):
+        self.soumettre_date(4, date(2026, 1, 15))
+        with self.assertRaisesMessage(ValidationError, "15/01/2026"):
+            self.soumettre_date(6, date(2026, 1, 14))
+        self.soumettre_date(6, date(2026, 1, 15))
+
+    def test_chronologie_reverifiee_a_la_validation(self):
+        saisie = self.soumettre_date(4, date(2026, 1, 15))
+        self.dater(6, date(2026, 1, 10))
+        with self.assertRaisesMessage(ValidationError, "10/01/2026"):
+            services.valider(self.resp, saisie)
+        self.assertIsNone(self.tache(4).date_realisation)
+
     def test_valider(self):
         s = self.soumettre_date(6, date(2026, 1, 15))
         services.valider(self.resp, s)

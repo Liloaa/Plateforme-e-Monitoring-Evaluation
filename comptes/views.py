@@ -1,12 +1,12 @@
 """Écrans des comptes : connexion en deux étapes, première connexion, demande de compte, mon compte."""
+from uuid import uuid4
+
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
-from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
 
 from journal.models import Evenement, noter
 
@@ -15,7 +15,6 @@ from .forms import CodeForm, ConnexionForm, DemandeForm, MdpOublieForm
 
 CLE_DOUBLE_AUTH = "double_auth_ok"
 CLE_SECRET_EN_COURS = "totp_secret_en_cours"
-CLE_SUITE = "apres_double_auth"
 CLE_CODES = "codes_secours_a_afficher"
 
 
@@ -24,14 +23,16 @@ class ConnexionView(auth_views.LoginView):
     form_class = ConnexionForm
     template_name = "registration/login.html"
 
+    def get_success_url(self):
+        # Toujours revenir sur la page d'accueil lors de la connexion.
+        return self.get_default_redirect_url()
+
     def form_valid(self, form):
         user = form.get_user()
         securite.remettre_a_zero(user)
-        suite = self.get_redirect_url()
         reponse = super().form_valid(form)  # nouvelle session (anti-fixation)
         self.request.session[CLE_DOUBLE_AUTH] = False
-        if suite:
-            self.request.session[CLE_SUITE] = suite
+        self.request.session["navigation_id"] = uuid4().hex
         noter(Evenement.CONNEXION, self.request, utilisateur=user, identifiant=user.username, detail="Mot de passe correct")
         return reponse
 
@@ -45,9 +46,6 @@ class DeconnexionView(auth_views.LogoutView):
 
 def _apres_double_auth(request):
     request.session[CLE_DOUBLE_AUTH] = True
-    suite = request.session.pop(CLE_SUITE, "")
-    if suite and url_has_allowed_host_and_scheme(suite, {request.get_host()}, request.is_secure()):
-        return redirect(suite)
     return redirect("accueil")
 
 
@@ -116,7 +114,7 @@ def codes_secours(request):
               detail="Nouveaux codes de secours")
     if not codes:
         return redirect("mon_compte")
-    return render(request, "comptes/codes_secours.html", {"codes": codes, "suite": request.session.pop(CLE_SUITE, "")})
+    return render(request, "comptes/codes_secours.html", {"codes": codes})
 
 
 class ChangementMotDePasseView(auth_views.PasswordChangeView):
