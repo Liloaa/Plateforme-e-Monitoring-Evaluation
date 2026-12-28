@@ -29,7 +29,7 @@ def activites(request):
         ("Intervention", "texte", 30), ("Groupe de coût", "texte", 26), ("Élément de coût", "texte", 26), ("Type", "texte", 6),
         ("Responsable UCP", "texte", 14), ("Responsable SR", "texte", 14), ("AGMO", "texte", 14),
         ("Budget pluriannuel", "montant"), ("Réalisation cumulée", "montant"), ("Budget restant", "montant"),
-        ("% Absorption", "taux"), ("Forecast (reste à dépenser)", "montant"), ("Réalisation prévisionnelle", "montant"),
+        ("% Absorption", "taux"), ("Engagement", "montant"), ("Forecast clôture (restant − engagement)", "montant"), ("Réalisation prévisionnelle", "montant"),
         ("Indicateur de processus", "long", 35), ("Cible", "nombre"), ("Résultat réalisé", "nombre"),
         ("% Réalisation physique", "taux"), ("Contribution au module", "taux"), ("Statut", "texte", 13), ("Délai", "texte", 13), ("Tâches en retard", "entier"),
         ("Détails", "long", 40), ("Cause des écarts", "long", 40), ("Mesure d'atténuation", "long", 40),
@@ -46,13 +46,13 @@ def activites(request):
             a.code_tom2pro, a.code_activite, a.intitule, a.intervention.module.libelle, a.intervention.libelle,
             str(a.element_cout.groupe), str(a.element_cout), a.type.code, str(a.responsable_pr), str(a.entite_sr or ""),
             str(a.entite_agmo), a.budget_pluriannuel, a.realisation_cumulee, a.budget_restant(), a.taux_absorption(),
-            a.forecast_effectif(), a.realisation_previsionnelle(), a.indicateur_processus, a.cible, a.resultat_realise,
+            a.engagement, a.forecast_effectif(), a.realisation_previsionnelle(), a.indicateur_processus, a.cible, a.resultat_realise,
             a.taux_physique(), a.contribution_module(budgets_modules.get(a.intervention.module_id, 0)), a.statut, a.delai, retard, a.details, a.cause_ecarts, a.mesure_attenuation,
             a.localisation,
         ])
     somme = lambda attr: sum((getattr(a, attr) for a in qs), 0)
     total = ["Total", "", f"{len(qs)} activités"] + [""] * 8 + [somme("budget_pluriannuel"), somme("realisation_cumulee"),
-             sum((a.budget_restant() for a in qs), 0), None, sum((a.forecast_effectif() for a in qs), 0),
+             sum((a.budget_restant() for a in qs), 0), None, somme("engagement"), sum((a.forecast_effectif() for a in qs), 0),
              sum((a.realisation_previsionnelle() for a in qs), 0)] + [""] * 11
     if qs and total[11]:
         total[14] = total[12] / total[11]

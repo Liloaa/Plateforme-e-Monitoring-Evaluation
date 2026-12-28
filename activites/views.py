@@ -108,7 +108,7 @@ def fiche_activite(request, code):
         "cause_ecarts": activite.cause_ecarts, "mesure_attenuation": activite.mesure_attenuation,
     })
     form_fin = FinancierForm(initial={"realisation_cumulee": activite.realisation_cumulee,
-                                      "forecast_reste": activite.forecast_reste})
+                                      "engagement": activite.engagement})
     confirmation_recul = None
     # RG8 : un AgMo voit dans les champs ce qu'il a proposé (en attente), pas l'ancienne valeur officielle.
     directe = services.peut_valider(request.user, activite)
@@ -191,13 +191,14 @@ def fiche_activite(request, code):
         form_fin = FinancierForm(request.POST)
         if form_fin.is_valid():
             try:
-                changes = services.enregistrer_financier(request.user, activite, form_fin.cleaned_data)
+                donnees = dict(form_fin.cleaned_data)
+                if not services.est_admin(request.user):
+                    donnees.pop("engagement", None)  # champ affiché en lecture seule
+                changes = services.enregistrer_financier(request.user, activite, donnees)
                 if not changes:
                     messages.info(request, "Aucune modification.")
-                elif services.peut_valider(request.user, activite):
-                    messages.success(request, "Suivi financier enregistré.")
                 else:
-                    messages.success(request, "Forecast enregistré. Il est soumis à la validation du Responsable UCP.")
+                    messages.success(request, "Suivi financier enregistré.")
                 return redirect(url_fiche)
             except ValidationError as e:
                 for champ, msgs in e.message_dict.items():

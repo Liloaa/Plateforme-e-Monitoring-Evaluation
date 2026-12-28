@@ -18,6 +18,7 @@ def indicateurs(activites):
     budget = sum((a.budget_pluriannuel for a in activites), Decimal("0"))
     realisation = sum((a.realisation_cumulee for a in activites), Decimal("0"))
     restant = sum((a.budget_restant() for a in activites), Decimal("0"))
+    engagement = sum((a.engagement for a in activites), Decimal("0"))
     previsionnel = sum((a.realisation_previsionnelle() for a in activites), Decimal("0"))
     nb = len(activites)
     par_statut = defaultdict(int)
@@ -33,6 +34,7 @@ def indicateurs(activites):
         "realisation_cumulee": realisation,
         "taux_absorption": absorption,
         "budget_restant": restant,
+        "engagement": engagement,
         "nombre_activites": nb,
         "terminees": terminees,
         "abandonnees": abandonnees,

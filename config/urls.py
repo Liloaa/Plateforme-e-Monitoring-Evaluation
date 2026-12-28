@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path, reverse_lazy
+from django.templatetags.static import static
 from django.views.generic import RedirectView
 
 from activites import views as activites_views
@@ -20,6 +21,8 @@ from tableaux_de_bord.public import tableau_public
 from journal import views as journal_views
 
 urlpatterns = [
+    # Les navigateurs demandent /favicon.ico d'eux-mêmes : on renvoie l'icône UCP (évite une erreur 404 dans la console).
+    path("favicon.ico", RedirectView.as_view(url=static("images/favicon.ico"), permanent=True)),
     path("", activites_views.accueil, name="accueil"),
     path("activites/", activites_views.mes_activites, name="mes_activites"),
     path("tableau-de-bord/", tdb_views.tableau_de_bord_react, name="tableau_de_bord"),

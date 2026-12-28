@@ -1,4 +1,4 @@
-"""UC03 (gestion des activités) et suivi financier (colonnes M et P)."""
+"""UC03 (gestion des activités) et suivi financier (réalisation cumulée et engagement)."""
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -20,49 +20,88 @@ class Comptes(BaseActivite):
 
 
 class FinancierTests(Comptes):
-    def test_agmo_saisit_le_forecast_soumis(self):
-        services.enregistrer_financier(self.agmo, self.activite, {"realisation_cumulee": None,
-                                                                  "forecast_reste": Decimal("100")})
+    """Décision UCP du 28/12/2026 : forecast clôture = budget restant − engagement (saisi par l'admin)."""
+
+    def test_forecast_calcule_avec_l_engagement(self):
+        services.enregistrer_financier(self.admin, self.activite, {"realisation_cumulee": None,
+                                                                   "engagement": Decimal("150")})
         self.activite.refresh_from_db()
-        self.assertIsNone(self.activite.forecast_reste)  # RG8 : officiel inchangé avant validation
-        s = Saisie.objects.get(champ="forecast_reste")
-        self.assertEqual(s.etat, EtatSaisie.SOUMISE)
-        services.valider(self.resp, s)
+        self.assertEqual(self.activite.engagement, Decimal("150"))
+        self.assertEqual(self.activite.forecast_effectif(), Decimal("250"))  # 400 restant − 150
+        self.assertEqual(self.activite.realisation_previsionnelle(), Decimal("850"))
+        self.assertEqual(Saisie.objects.get(champ="engagement").etat, EtatSaisie.VALIDEE)
+
+    def test_engagement_superieur_au_restant_bloque(self):
+        with self.assertRaises(ValidationError) as e:
+            services.enregistrer_financier(self.admin, self.activite, {"realisation_cumulee": None,
+                                                                       "engagement": Decimal("401")})
+        self.assertIn("dépasse le budget restant", str(e.exception))
         self.activite.refresh_from_db()
-        self.assertEqual(self.activite.forecast_reste, Decimal("100"))
+        self.assertEqual(self.activite.engagement, Decimal("0"))
+
+    def test_realisation_qui_rend_le_forecast_negatif_bloquee(self):
+        services.enregistrer_financier(self.admin, self.activite, {"realisation_cumulee": None,
+                                                                   "engagement": Decimal("300")})
+        with self.assertRaises(ValidationError):
+            services.enregistrer_financier(self.resp, self.activite, {"realisation_cumulee": Decimal("800")})
+
+    def test_engagement_reserve_a_l_admin(self):
+        for user in (self.resp, self.agmo):
+            with self.assertRaises(ValidationError):
+                services.enregistrer_financier(user, self.activite, {"realisation_cumulee": None,
+                                                                     "engagement": Decimal("10")})
+
+    def test_budget_reduit_sous_l_engagement_refuse(self):
+        from .forms import ActiviteForm
+        services.enregistrer_financier(self.admin, self.activite, {"realisation_cumulee": None,
+                                                                   "engagement": Decimal("300")})
+        self.activite.refresh_from_db()
+        a = self.activite
+        donnees = {"programme": a.programme_id, "code_tom2pro": a.code_tom2pro, "code_activite": a.code_activite,
+                   "intitule": a.intitule, "intervention": a.intervention_id, "element_cout": a.element_cout_id,
+                   "type": a.type_id, "responsable_pr": a.responsable_pr_id, "entite_agmo": a.entite_agmo_id,
+                   "entite_sr": "", "budget_pluriannuel": "800", "indicateur_processus": "x", "cible": "10"}
+        form = ActiviteForm(donnees, instance=a)
+        self.assertFalse(form.is_valid())
+        self.assertIn("budget_pluriannuel", form.errors)
 
     def test_agmo_ne_peut_pas_changer_la_realisation(self):
         with self.assertRaises(ValidationError):
             services.enregistrer_financier(self.agmo, self.activite, {
-                "realisation_cumulee": self.activite.realisation_cumulee + 1, "forecast_reste": None})
+                "realisation_cumulee": self.activite.realisation_cumulee + 1})
 
     def test_responsable_saisit_la_realisation_validee(self):
-        services.enregistrer_financier(self.resp, self.activite, {"realisation_cumulee": Decimal("500"),
-                                                                  "forecast_reste": None})
+        services.enregistrer_financier(self.resp, self.activite, {"realisation_cumulee": Decimal("500")})
         self.activite.refresh_from_db()
         self.assertEqual(self.activite.realisation_cumulee, Decimal("500"))
         self.assertEqual(Saisie.objects.get(champ="realisation_cumulee").etat, EtatSaisie.VALIDEE)
 
     def test_montant_negatif_refuse(self):
         with self.assertRaises(ValidationError):
-            services.enregistrer_financier(self.resp, self.activite, {"realisation_cumulee": Decimal("-1"),
-                                                                      "forecast_reste": None})
+            services.enregistrer_financier(self.resp, self.activite, {"realisation_cumulee": Decimal("-1")})
 
-    def test_renvoi_du_forecast_retablit_la_valeur(self):
-        services.enregistrer_financier(self.agmo, self.activite, {"realisation_cumulee": None,
-                                                                  "forecast_reste": Decimal("100")})
-        services.renvoyer(self.resp, Saisie.objects.get(champ="forecast_reste"), "Trop élevé")
+    def test_ecran_fiche_admin(self):
+        self.client.force_login(self.admin)
+        url = reverse("fiche_activite", args=[self.activite.code_tom2pro])
+        r = self.client.post(url, {"action": "financier", "realisation_cumulee": "600", "engagement": "500"},
+                             follow=True)
+        self.assertContains(r, "dépasse le budget restant")
+        r = self.client.post(url, {"action": "financier", "realisation_cumulee": "600", "engagement": "100"},
+                             follow=True)
+        self.assertContains(r, "Suivi financier enregistré")
+        self.assertContains(r, "Forecast clôture")
         self.activite.refresh_from_db()
-        self.assertIsNone(self.activite.forecast_reste)
+        self.assertEqual(self.activite.engagement, Decimal("100"))
 
-    def test_ecran_fiche(self):
+    def test_ecran_fiche_agmo_en_lecture(self):
         self.client.force_login(self.agmo)
-        r = self.client.post(reverse("fiche_activite", args=[self.activite.code_tom2pro]),
-                             {"action": "financier", "forecast_reste": "250.50"}, follow=True)
-        self.assertContains(r, "soumis à la validation")
-        self.assertContains(r, "250.50")  # la proposition reste visible pour l'AgMo
+        url = reverse("fiche_activite", args=[self.activite.code_tom2pro])
+        r = self.client.get(url)
+        self.assertContains(r, "Saisi par l'administrateur")
+        self.assertNotContains(r, "Enregistrer le suivi financier")
+        self.client.post(url, {"action": "financier", "engagement": "100"})
         self.activite.refresh_from_db()
-        self.assertIsNone(self.activite.forecast_reste)
+        self.assertEqual(self.activite.engagement, Decimal("0"))
 
 
 class GestionTests(Comptes):
@@ -73,7 +112,7 @@ class GestionTests(Comptes):
         fiche = reverse("fiche_activite", args=[code], query={"q": code, "origine": "gestion_activites"})
         self.assertContains(self.client.get(liste), f'href="{fiche.replace("&", "&amp;")}"')
 
-        reponse = self.client.post(fiche, {"action": "financier", "forecast_reste": "250.50"}, follow=True)
+        reponse = self.client.post(fiche, {"action": "financier", "engagement": "100"}, follow=True)
         self.assertEqual(reponse.redirect_chain, [(fiche, 302)])
         self.assertContains(reponse, f'href="{liste}">← Gestion des activités</a>')
 
@@ -128,8 +167,7 @@ class GestionTests(Comptes):
         self.assertTrue(services.activites_visibles(self.admin).filter(pk=self.activite.pk).exists())
 
     def test_suppression_seulement_si_vierge(self):
-        services.enregistrer_financier(self.admin, self.activite, {"realisation_cumulee": Decimal("10"),
-                                                                   "forecast_reste": None})
+        services.enregistrer_financier(self.admin, self.activite, {"realisation_cumulee": Decimal("10")})
         with self.assertRaises(ValidationError):
             services.supprimer(self.admin, self.activite)
         self.client.force_login(self.admin)

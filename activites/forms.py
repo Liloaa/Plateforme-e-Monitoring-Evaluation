@@ -45,9 +45,10 @@ MONTANT_WIDGET = forms.NumberInput(attrs={"class": "form-control", "step": "0.01
 class FinancierForm(forms.Form):
     realisation_cumulee = forms.DecimalField(label="Réalisation cumulée (USD)", required=False, min_value=0,
                                              max_digits=14, decimal_places=2, widget=MONTANT_WIDGET)
-    forecast_reste = forms.DecimalField(
-        label="Forecast — reste à dépenser (USD)", required=False, min_value=0, max_digits=14, decimal_places=2,
-        widget=MONTANT_WIDGET, help_text="Laisser vide : on prend le budget restant (comme Excel).")
+    engagement = forms.DecimalField(
+        label="Engagement (USD)", required=False, min_value=0, max_digits=14, decimal_places=2,
+        widget=MONTANT_WIDGET,
+        help_text="Montant engagé non encore dépensé. Saisi par l'administrateur ; vide = 0.")
 
 
 class ActiviteForm(forms.ModelForm):
@@ -115,6 +116,13 @@ class ActiviteForm(forms.ModelForm):
         for champ in ("budget_pluriannuel", "cible"):
             if d.get(champ) is not None and d[champ] < 0:
                 self.add_error(champ, "La valeur doit être positive ou nulle.")
+        # Décision du 28/12/2026 : le forecast (budget restant − engagement) ne peut pas être négatif.
+        budget = d.get("budget_pluriannuel")
+        if self.instance.pk and budget is not None and budget >= 0:
+            from .services import message_engagement_trop_eleve
+            msg = message_engagement_trop_eleve(budget, self.instance.realisation_cumulee, self.instance.engagement)
+            if msg:
+                self.add_error("budget_pluriannuel", msg)
         return d
 
 

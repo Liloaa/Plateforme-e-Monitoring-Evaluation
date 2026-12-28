@@ -28,7 +28,7 @@ class TableauDeBordTests(TestCase):
         t = r.context["t"]
         self.assertEqual(t["budget_pluriannuel"], Decimal("4038685.47"))
         self.assertEqual((t["nombre_activites"], t["cloturees"], t["restantes"]), (67, 44, 23))
-        self.assertEqual(t["reliquat"], Decimal("159123.43"))
+        self.assertEqual(t["reliquat"], Decimal("0"))  # sans engagement (décision du 28/12/2026)
         self.assertContains(r, "65,82 %")
         self.assertContains(r, "43,22 %")
 

@@ -60,8 +60,10 @@ class RecettePlanSuiviTests(TestCase):
         self.assertEqual(arrondi(self.ind["performance"] * 100), Decimal("43.22"))
 
     def test_forecast_cloture(self):
-        self.assertEqual(self.ind["realisation_previsionnelle"], Decimal("3879562.04"))
-        self.assertEqual(self.ind["reliquat"], Decimal("159123.43"))
+        # Décision du 28/12/2026 : forecast = budget restant − engagement (aucun engagement à l'import),
+        # donc réalisation prévisionnelle = budget et reliquat nul. (Excel : 3 879 562,04 et 159 123,43.)
+        self.assertEqual(self.ind["realisation_previsionnelle"], Decimal("4038685.47"))
+        self.assertEqual(self.ind["reliquat"], Decimal("0"))
 
     def test_dashboard_par_module(self):
         m = indicateurs_par_axe(Activite.objects.all(), "module")

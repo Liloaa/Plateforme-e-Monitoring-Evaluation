@@ -356,21 +356,39 @@ def enregistrer_indicateur(user, activite, donnees, motif_cible=""):
     return {"cible_en_attente": cible_change and not directe}
 
 
-# --- Suivi financier : colonnes M (réalisation cumulée) et P (forecast) -----------------
+# --- Suivi financier : réalisation cumulée (M) et engagement ---------------------------
+# Décision UCP du 28/12/2026 : forecast clôture = budget restant − engagement (calculé, plus saisi).
+
+def _fmt(v):
+    return f"{Decimal(v):,.2f}".replace(",", "\u00a0").replace(".", ",")
+
+
+def message_engagement_trop_eleve(budget, realisation, engagement):
+    """Texte d'erreur si l'engagement dépasse le budget restant (forecast négatif), sinon None."""
+    restant = budget - realisation
+    if engagement > restant:
+        return (f"L'engagement ({_fmt(engagement)} USD) dépasse le budget restant ({_fmt(restant)} USD = budget "
+                f"{_fmt(budget)} − réalisation cumulée {_fmt(realisation)}). Le forecast clôture "
+                f"(budget restant − engagement) serait négatif : {_fmt(restant - engagement)} USD. "
+                "Réduisez l'engagement (une partie a sans doute été payée et est déjà dans la réalisation), "
+                "ou vérifiez le budget.")
+    return None
+
 
 @transaction.atomic
 def enregistrer_financier(user, activite, donnees, aujourd_hui=None):
-    """donnees : realisation_cumulee, forecast_reste (None = budget restant).
+    """donnees : realisation_cumulee, engagement (None = inchangé pour la réalisation, 0 pour l'engagement).
 
     La réalisation cumulée vient de la comptabilité (GC7) : seuls le Responsable UCP de
-    l'activité et l'administrateur la modifient. Le forecast est une prévision de
-    l'AgMo : il la saisit et le Responsable UCP la valide (même circuit que les tâches).
+    l'activité et l'administrateur la modifient. L'engagement est saisi par l'administrateur seul.
+    Le forecast n'est plus saisi : il vaut budget restant − engagement et ne peut pas être négatif.
     """
     if not peut_saisir(user, activite):
         raise PermissionDenied("Activité hors de votre périmètre.")
     directe = peut_valider(user, activite)
+    admin = est_admin(user)
     erreurs = {}
-    for champ in ("realisation_cumulee", "forecast_reste"):
+    for champ in ("realisation_cumulee", "engagement"):
         v = donnees.get(champ)
         if v is not None and v < 0:
             erreurs[champ] = ["Le montant doit être positif ou nul."]  # RG4
@@ -380,26 +398,30 @@ def enregistrer_financier(user, activite, donnees, aujourd_hui=None):
     if nouvelle_real != activite.realisation_cumulee and not directe:
         erreurs["realisation_cumulee"] = [
             "La réalisation cumulée est saisie par le Responsable UCP (données comptables)."]
+    nouvel_engagement = donnees.get("engagement") if "engagement" in donnees else activite.engagement
+    if nouvel_engagement is None:
+        nouvel_engagement = Decimal("0")
+    if nouvel_engagement != activite.engagement and not admin:
+        erreurs["engagement"] = ["L'engagement est saisi par l'administrateur."]
+    if not erreurs:
+        msg = message_engagement_trop_eleve(activite.budget_pluriannuel, nouvelle_real, nouvel_engagement)
+        if msg:
+            champ = "engagement" if nouvel_engagement != activite.engagement else "realisation_cumulee"
+            erreurs[champ] = [msg]
     if erreurs:
         raise ValidationError(erreurs)
 
-    nouveau_forecast = donnees.get("forecast_reste")
     changes = []
     if nouvelle_real != activite.realisation_cumulee:
         _creer_saisie(user, activite, "realisation_cumulee", activite.realisation_cumulee, nouvelle_real)
         activite.realisation_cumulee = nouvelle_real
         changes.append("realisation_cumulee")
-    en_attente = (None, "forecast_reste") in propositions(activite)
-    if nouveau_forecast != activite.forecast_reste or (en_attente and not directe):
-        _creer_saisie(user, activite, "forecast_reste", activite.forecast_reste, nouveau_forecast)
-        if directe:
-            activite.forecast_reste = nouveau_forecast
-            changes.append("forecast_reste")
-        else:
-            changes.append("forecast_propose")
-    reels = [c for c in changes if c != "forecast_propose"]
-    if reels:
-        activite.save(update_fields=reels)
+    if nouvel_engagement != activite.engagement:
+        _creer_saisie(user, activite, "engagement", activite.engagement, nouvel_engagement)
+        activite.engagement = nouvel_engagement
+        changes.append("engagement")
+    if changes:
+        activite.save(update_fields=changes)
     return changes
 
 
@@ -510,9 +532,10 @@ LIBELLES_CHAMPS = {
     "details": "Détails (nombre, dates, lieu)", "cause_ecarts": "Cause des écarts",
     "mesure_attenuation": "Mesure d'atténuation",
     "realisation_cumulee": "Réalisation cumulée (USD)", "forecast_reste": "Forecast — reste à dépenser (USD)",
+    "engagement": "Engagement (USD)",
 }
 CHAMPS_DATE = {"date_prevue", "date_realisation"}
-CHAMPS_NOMBRE = {"resultat_realise", "cible", "realisation_cumulee", "forecast_reste"}
+CHAMPS_NOMBRE = {"resultat_realise", "cible", "realisation_cumulee", "forecast_reste", "engagement"}
 
 
 def _convertir(champ, texte):

@@ -35,9 +35,17 @@ class Activite(models.Model):
     # elle sera ensuite alimentée par l'application budget (GC7).
     budget_pluriannuel = models.DecimalField(**MONTANT, default=Decimal("0"))
     realisation_cumulee = models.DecimalField(**MONTANT, default=Decimal("0"))
+    # Ancienne colonne P saisie à la main. Depuis le 28/12/2026 le forecast est calculé
+    # (budget restant − engagement) : ce champ n'est plus utilisé, il est gardé pour l'historique.
     forecast_reste = models.DecimalField(
         **MONTANT, null=True, blank=True,
-        help_text="Reste à dépenser prévu (colonne P). Vide = budget restant.",
+        help_text="Ancien forecast saisi (plus utilisé depuis le 28/12/2026).",
+    )
+    # Décision UCP du 28/12/2026 : montant engagé (contrats, bons de commande) non encore dépensé,
+    # saisi à la main par l'administrateur. Un seul montant par activité.
+    engagement = models.DecimalField(
+        **MONTANT, default=Decimal("0"),
+        help_text="Montant engagé non encore dépensé (USD), saisi par l'administrateur.",
     )
     # Indicateur (Q à W).
     indicateur_processus = models.TextField(blank=True)
@@ -113,8 +121,8 @@ class Activite(models.Model):
         return t * self.budget_pluriannuel / b
 
     def forecast_effectif(self):
-        """Colonne P : vaut O par défaut, sauf si une valeur a été saisie."""
-        return self.budget_restant() if self.forecast_reste is None else self.forecast_reste
+        """Forecast clôture (décision UCP du 28/12/2026) : budget restant − engagement."""
+        return self.budget_restant() - self.engagement
 
     def realisation_previsionnelle(self):
         """Feuille Forecast Cloture : M + P."""

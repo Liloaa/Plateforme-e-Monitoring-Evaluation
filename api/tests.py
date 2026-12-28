@@ -57,7 +57,7 @@ class RecetteAPITests(TestCase):
         self.assertAlmostEqual(t["taux_absorption"], 0.6582, places=4)
         self.assertEqual((t["nombre_activites"], t["cloturees"], t["restantes"]), (67, 44, 23))
         self.assertAlmostEqual(t["performance"], 0.4322, places=4)
-        self.assertAlmostEqual(t["reliquat"], 159123.43, places=2)
+        self.assertAlmostEqual(t["reliquat"], 0, places=2)  # sans engagement (décision du 28/12/2026)
 
 
 @skipUnless(FICHIER.exists() and FICHIER_GC7.exists(), "Fichiers de recette absents")

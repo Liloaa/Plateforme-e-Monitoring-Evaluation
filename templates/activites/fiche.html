@@ -84,7 +84,7 @@
   <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Budget restant</div><div class="valeur {% if a.budget_restant < 0 %}text-danger{% endif %}">{{ a.budget_restant|montant }}</div></div></div></div>
   <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Absorption</div><div class="valeur text-{{ a.taux_absorption|couleur_absorption }}">{{ a.taux_absorption|pourcent }}</div></div></div></div>
   <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Réalisation physique</div><div class="valeur text-{{ a.taux_physique|couleur_taux }}">{{ a.taux_physique|pourcent }}</div>{% if a.contribution_module is not None %}<div class="small text-muted" title="(résultat / cible) × budget de l'activité / budget du module : part de ce taux dans le taux pondéré du module">Contribution au module : {{ a.contribution_module|pourcent }}</div>{% endif %}</div></div></div>
-  <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted">Forecast (reste à dépenser)</div><div class="valeur">{{ a.forecast_effectif|montant }}</div></div></div></div>
+  <div class="col-12 col-sm-6 col-lg-4 col-xxl-2"><div class="card carte-chiffre"><div class="card-body py-2"><div class="small text-muted" title="Budget restant − engagement">Forecast clôture</div><div class="valeur {% if a.forecast_effectif < 0 %}text-danger{% endif %}">{{ a.forecast_effectif|montant }}</div>{% if a.engagement %}<div class="small text-muted">dont engagement déduit : {{ a.engagement|montant }}</div>{% endif %}</div></div></div>
 </div>
 
 
@@ -144,13 +144,24 @@
               {% if peut_valider %}{{ form_fin.realisation_cumulee }}
               {% else %}<input class="form-control" value="{{ a.realisation_cumulee|montant }}" disabled>
                 <div class="form-text">Saisie par le Responsable UCP (données comptables).</div>{% endif %}
-              {{ form_fin.realisation_cumulee.errors }}</div>
-            <div class="col-sm-6">{{ form_fin.forecast_reste.label_tag }}{{ form_fin.forecast_reste }}
-              <div class="form-text">{{ form_fin.forecast_reste.help_text }}</div>{{ form_fin.forecast_reste.errors }}</div>
+              </div>
+            <div class="col-sm-6">{{ form_fin.engagement.label_tag }}
+              {% if est_admin %}{{ form_fin.engagement }}<div class="form-text">{{ form_fin.engagement.help_text }}</div>
+              {% else %}<input class="form-control" value="{{ a.engagement|montant }}" disabled>
+                <div class="form-text">Saisi par l'administrateur.</div>{% endif %}
+              </div>
           </div>
-          <p class="small text-muted mt-2 mb-2">Réalisation prévisionnelle à la clôture : <strong>{{ a.realisation_previsionnelle|montant }}</strong> USD
+          {% for e in form_fin.realisation_cumulee.errors %}<div class="alert alert-danger py-2 small mt-2 mb-0">{{ e }}</div>{% endfor %}
+          {% for e in form_fin.engagement.errors %}<div class="alert alert-danger py-2 small mt-2 mb-0">{{ e }}</div>{% endfor %}
+          {% if a.forecast_effectif < 0 %}
+            <div class="alert alert-danger py-2 small mt-2 mb-2">L'engagement ({{ a.engagement|montant }}) dépasse le budget restant ({{ a.budget_restant|montant }}) :
+              le forecast clôture est négatif. L'administrateur doit réduire l'engagement (la partie déjà payée est comptée dans la réalisation).</div>
+          {% endif %}
+          <p class="small text-muted mt-2 mb-2">Forecast clôture = budget restant {{ a.budget_restant|montant }} − engagement {{ a.engagement|montant }}
+            = <strong>{{ a.forecast_effectif|montant }}</strong> USD.<br>
+            Réalisation prévisionnelle à la clôture : <strong>{{ a.realisation_previsionnelle|montant }}</strong> USD
             sur un budget de {{ a.budget_pluriannuel|montant }}.</p>
-          <div class="text-end"><button class="btn btn-primary">Enregistrer le suivi financier</button></div>
+          {% if peut_valider %}<div class="text-end"><button class="btn btn-primary">Enregistrer le suivi financier</button></div>{% endif %}
         </form>
         {% if gc7 %}
         <hr>

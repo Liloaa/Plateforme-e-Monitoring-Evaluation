@@ -102,8 +102,11 @@ class CalculsExcelTests(BaseActivite):
         a = self.activite
         self.assertEqual(a.taux_absorption(), Decimal("0.6"))
         self.assertEqual(a.budget_restant(), Decimal("400"))
-        self.assertEqual(a.forecast_effectif(), Decimal("400"))  # P = O par défaut
+        self.assertEqual(a.forecast_effectif(), Decimal("400"))  # sans engagement : budget restant
         self.assertEqual(a.realisation_previsionnelle(), Decimal("1000"))
+        a.engagement = Decimal("150")
+        self.assertEqual(a.forecast_effectif(), Decimal("250"))  # budget restant − engagement
+        self.assertEqual(a.realisation_previsionnelle(), Decimal("850"))
 
     def test_resultat_vide_n_est_pas_zero(self):
         self.assertIsNone(self.activite.taux_physique())

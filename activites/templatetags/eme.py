@@ -78,7 +78,7 @@ def valeur_saisie(texte, champ):
             return f"{j}/{m}/{a}"
         except ValueError:
             return texte
-    if champ in ("realisation_cumulee", "forecast_reste"):
+    if champ in ("realisation_cumulee", "forecast_reste", "engagement"):
         try:
             return montant(Decimal(texte)) + " USD"
         except Exception:
